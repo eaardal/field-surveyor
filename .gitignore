@@ -1,0 +1,17 @@
+# Unreal (the plugin's own build output and editor state)
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+
+# IDEs
+/.idea/
+/.vscode/
+*.code-workspace
+
+# Standalone CMake build, if the mod gets one
+/build/
+/compile_commands.json
+
+# Python
+__pycache__/

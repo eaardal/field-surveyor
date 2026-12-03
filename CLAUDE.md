@@ -1,0 +1,165 @@
+# Grapple mod (Satisfactory mod, working name)
+
+A Satisfactory mod, not started yet: no plugin, no code. What it does, its name and its mod
+reference (the plugin's name: letters and digits, unique on ficsit.app) are the user's to decide
+first. The folder name suggests a grappling hook.
+
+The same user develops **Field Architect** at the same time, in `../satisfactory-planner-table`,
+with another Claude session. It is a working example of everything below (C++ game objects,
+headless specs, packaging, art scripts): read it for patterns, but never edit it.
+
+## Layout
+
+- The repo is the Unreal plugin: `<ModReference>.uplugin` at the root (not made yet), linked into
+  this mod's own copy of the SML starter project as `Mods/<ModReference>`.
+- This mod's starter project: `~/dev/git/satisfactorymodding/SatisfactoryModLoader-grapple`, a
+  copy of Field Architect's (`.../SatisfactoryModLoader`) made by `Scripts/setup-starter-project.sh`.
+  Never link this mod into Field Architect's starter project, nor Field Architect into this one.
+  A plugin's binaries are written inside its own folder, so two projects building it overwrite
+  each other's. And one mod's broken build would fail the other's editor build.
+
+## Making the plugin (the first step)
+
+Alpakit's "Create mod" wizard is editor UI, and we work headless, so make the plugin by hand:
+
+1. Copy `Config/` and `Source/PLUGIN_NAME/` from `$P/Mods/Alpakit/Templates/CPPAndBlueprintBlank`
+   (`P` below) into this repo. Rename `PLUGIN_NAME` in the folder, the file names and the files
+   themselves. Keep this repo's `.gitignore`, not the template's.
+2. Write `<ModReference>.uplugin` shaped like `../satisfactory-planner-table/FieldArchitect.uplugin`:
+   - one Runtime module, `"CanContainContent": true`;
+   - the SML dependency `"SemVersion": "^3.12.1"`, and the same `GameVersion`.
+3. Run `Scripts/setup-starter-project.sh` again, to link it. Then build.
+
+Content gets into the game from C++, not from a game feature:
+- **The root module:** a `UGameWorldModule` subclass with `bRootModule = true`, which SML finds,
+  holding the mod's subsystems.
+- **Class defaults:** setup that needs game assets runs from `FCoreDelegates::OnPostEngineInit`.
+
+See Field Architect's `FAGameWorldModule.cpp`, `FieldArchitect.cpp` and `FAContentRegistration.cpp`.
+
+## Toolchain (shared with Field Architect)
+
+- **The `sfmod` container.** It's a distrobox (Fedora) holding clang, CMake, Ninja, wine,
+  msitools, Python with Pillow, and Blender. Run every command through
+  `distrobox enter sfmod -- ...`.
+- **The editor.** Unreal Engine 5.6.1-CSS, in `~/UnrealEngineCSS/5.6.1-css-87`.
+- **MSVC for Win64**, through msvc-wine in `~/msvc-wine-17.8`. It needs `UE_WINE_MSVC`, which sits
+  in `~/.profile`, but login shells (distrobox) read `~/.bash_profile`. So export it yourself:
+  `export UE_WINE_MSVC=$HOME/msvc-wine-17.8`. The packaging script does this.
+- **Wwise.** The starter project's Wwise project and sound banks already exist (copied).
+  wwise-cli needs the user's Audiokinetic login, in `WWISE_EMAIL` / `WWISE_PASSWORD` in
+  `~/.bashrc`. Never print them. Downloads and licence prompts are the user's to run.
+
+## Build, test, package
+
+```sh
+P=$HOME/dev/git/satisfactorymodding/SatisfactoryModLoader-grapple
+export UE_WINE_MSVC=$HOME/msvc-wine-17.8
+
+# Editor build (Linux): FactoryGame, SML and this plugin. About 3 minutes from scratch, seconds after.
+distrobox enter sfmod -- ~/UnrealEngineCSS/5.6.1-css-87/Engine/Build/BatchFiles/Linux/Build.sh \
+  FactoryEditor Linux Development -project="$P/FactoryGame.uproject" -waitmutex
+
+# Automation Specs, headless (name specs "<ModReference>.Something")
+distrobox enter sfmod -- ~/UnrealEngineCSS/5.6.1-css-87/Engine/Binaries/Linux/UnrealEditor-Cmd \
+  "$P/FactoryGame.uproject" -ExecCmds="Automation RunTests <ModReference>; Quit" \
+  -unattended -nullrhi -nosplash -nosound -stdout | grep "Test Completed"
+
+# Package for Win64 (Alpakit's UAT command) and copy into the game's Mods folder
+distrobox enter sfmod -- Scripts/package-win64.sh
+```
+
+A spec run also logs many `LogClass: Error: ... is not initialized properly` lines and a few
+`RelativePath` errors. They come from the starter project and the engine, not from us.
+
+## The game
+
+- **Install.** Steam under Proton, in `~/.local/share/Steam/steamapps/common/Satisfactory`:
+  stable branch, SML 3.12.1.
+- **Mods folder.** `FactoryGame/Mods` holds SML, Field Architect, and the user's mods from the
+  Satisfactory Mod Manager.
+- **Both of ours together.** They can be installed side by side and packaged at any time (separate
+  folders). The game loads a new build only when it is restarted.
+- **Testing.** The user plays and tests, one game at a time, with every installed mod loaded. We
+  can't test in the game ourselves, so say what only specs have checked.
+- **Crashes.** The log names the mod at fault:
+  `~/.local/share/Steam/steamapps/compatdata/526870/pfx/drive_c/users/steamuser/AppData/Local/FactoryGame/Saved/Logs/FactoryGame.log`.
+
+## The starter project is stubs
+
+- **Code.** FactoryGame's headers are real, but its .cpp files are stubs: many instance getters
+  return defaults, and the game's logic is missing.
+  - Read class default objects directly where needed.
+  - Open protected or private fields with lines like
+    `Friend=(Class="AFGBuildable", FriendClass="FMyClass")` in `Config/AccessTransformers.ini`.
+- **Art.** Its textures and master materials are stubs too. Judge looks in the game or in
+  offline renders, not in the editor.
+- **What the real game does.** The shipped game DLL exports its functions. This is how Field
+  Architect found why the dismantle gun skipped its actors:
+
+  ```sh
+  G=~/.local/share/Steam/steamapps/common/Satisfactory/FactoryGame/Binaries/Win64/FactoryGameSteam-FactoryGame-Win64-Shipping.dll
+  distrobox enter sfmod -- objdump -p "$G" > exports.txt   # exports and imports: names and RVAs
+  # Disassemble one function: ImageBase 0x180000000 + its RVA
+  distrobox enter sfmod -- objdump -d -M intel --no-show-raw-insn --start-address=0x1805ee490 --stop-address=0x1805ee640 "$G"
+  ```
+
+  To name the call targets, map them back through the export table, and the import thunks
+  (`# 0x...` comments) through the import table. A short Python script does it. Take
+  conclusions from this, not code.
+
+## Unreal and Satisfactory lessons from Field Architect
+
+**Compiling:**
+- Exceptions and RTTI are off in plugins.
+- Unity builds put several .cpp files in one translation unit. Names in anonymous namespaces must
+  be unique across the module.
+- A class or function that another module calls, with code in a .cpp, needs the module's API
+  macro. Missing ones show up only at link time.
+
+**The cooked game:**
+- Class default objects sit in the GC's disregard pool, whose references are never followed. An
+  asset held only by a class default is freed at the first collection, and the editor never shows
+  this. Load such assets and `AddToRoot` them (Field Architect's `FAArt::Load`).
+- Materials may only be instances of the game's own materials that set textures and colours
+  (Field Architect uses the paintable `MI_Barrier_01`). Never a new material and never a static
+  switch: they need shaders that the Linux cook can't be trusted to compile.
+- Equipment made only in C++ gets no hand pose or first-person model from the game. That needs an
+  equipment Blueprint, which Field Architect hasn't solved yet.
+
+**Input:**
+- The game uses Enhanced Input. Add a mapping context with
+  `AFGPlayerController::BindMappingContext(Context, Priority, Owner)` and remove it with
+  `UnbindMappingContext`.
+- For a modifier plus a key, use `UInputTriggerChordAction`. A chorded mapping doesn't consume the
+  key: the mouse wheel still cycles equipment.
+- Key names for prompts come from `UFGInputLibrary::GetInputActionNameAsText(PC, Name, true)`, for
+  example with `PlayerActions_Use`, `PlayerActions_PrimaryFire` or `PlayerActions_SecondaryFire`.
+  It returns nothing in the editor, so keep fallbacks.
+
+**Collision and the build gun:**
+- The game's trace channels (in the starter project's `Config/DefaultEngine.ini`) are
+  GameTraceChannel1 Projectile, 2 Hologram, 3 Resource, 4 Clearance, 5 BuildGun,
+  6 WeaponInstantHit, 13 Interact, 14 BlueprintProxy and 16 WireMesh.
+- The dismantle gun takes any actor with `IFGDismantleInterface`, but it skips one whose
+  `ShouldBlockDismantleSample` is true.
+- The actor outlines itself in `StartIsLookedAtForDismantle`, with
+  `ByCharacter->GetOutline()->ShowOutline(this, EOutlineColor::OC_DISMANTLE)`.
+
+**Specs:**
+- Make spec worlds with `UWorld::CreateWorld(EWorldType::Game, false)`, plus
+  `InitializeActorsForPlay(FURL())` when actors must get save events.
+- `Execute_` calls on the game's interfaces need `FEditorScriptExecutionGuard`.
+- Pictures of Slate widgets need the GPU, so no `-nullrhi` for those runs.
+
+**Assets made headless:**
+- Use Unreal Python through
+  `UnrealEditor-Cmd ... -ExecutePythonScript="script.py args" -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nullrhi`.
+  See `../satisfactory-planner-table/Scripts/build-art.sh`.
+- The editor may crash while quitting after the script has saved, so have the script write a
+  report file.
+
+## Working with the user
+
+- Commit each green step without asking; ask before pushing.
+- Licence prompts, logins and account linking are the user's to do.
