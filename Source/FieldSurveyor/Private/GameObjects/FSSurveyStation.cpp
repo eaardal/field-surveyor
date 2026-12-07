@@ -358,33 +358,40 @@ void AFSSurveyStation::SetPrint(const FInventoryItem& Print)
 	Changed();
 }
 
-bool AFSSurveyStation::InsertPrintFrom(UFGInventoryComponent* Inventory)
+bool AFSSurveyStation::InsertPrintFrom(TConstArrayView<UFGInventoryComponent*> Inventories, const FString& Flowsheet)
 {
-	if (!Inventory || !HasAuthority())
+	if (Inventories.IsEmpty() || !Inventories[0] || !HasAuthority())
 	{
 		return false;
 	}
-	for (int32 Index = 0; Index < Inventory->GetSizeLinear(); ++Index)
+	auto IsWanted = [&Flowsheet](const FInventoryStack& Stack)
 	{
-		FInventoryStack Stack;
-		if (!Inventory->GetStackFromIndex(Index, Stack) || !Stack.HasItems()
-			|| !FFSFieldArchitectLink::IsPrint(Stack.Item.GetItemClass()))
+		const TOptional<FString> Shows = Stack.HasItems() ? FFSFieldArchitectLink::FlowsheetOf(Stack.Item) : TOptional<FString>();
+		return Shows.IsSet() && (Flowsheet.IsEmpty() || *Shows == Flowsheet);
+	};
+	for (UFGInventoryComponent* Inventory : Inventories)
+	{
+		for (int32 Index = 0; Inventory && Index < Inventory->GetSizeLinear(); ++Index)
 		{
-			continue;
+			FInventoryStack Stack;
+			if (!Inventory->GetStackFromIndex(Index, Stack) || !IsWanted(Stack))
+			{
+				continue;
+			}
+			if (HasPrint() && !TakePrintBackTo(Inventories[0]))
+			{
+				return false;
+			}
+			// The old print may have gone back into this very slot: look again.
+			if (!Inventory->GetStackFromIndex(Index, Stack) || !IsWanted(Stack))
+			{
+				return false;
+			}
+			const FInventoryItem Print = Stack.Item;
+			Inventory->RemoveFromIndex(Index, 1);
+			SetPrint(Print);
+			return true;
 		}
-		if (HasPrint() && !TakePrintBackTo(Inventory))
-		{
-			return false;
-		}
-		// Taken back to the same slot when there was room nowhere else: look again.
-		if (!Inventory->GetStackFromIndex(Index, Stack) || !FFSFieldArchitectLink::IsPrint(Stack.Item.GetItemClass()))
-		{
-			return false;
-		}
-		const FInventoryItem Print = Stack.Item;
-		Inventory->RemoveFromIndex(Index, 1);
-		SetPrint(Print);
-		return true;
 	}
 	return false;
 }

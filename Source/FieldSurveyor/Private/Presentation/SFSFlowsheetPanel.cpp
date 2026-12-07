@@ -36,6 +36,7 @@ void SFSFlowsheetPanel::Construct(const FArguments& InArgs)
 	State = InArgs._State;
 	Station = InArgs._Station;
 	Player = InArgs._Player;
+	OnInsertPrint = InArgs._OnInsertPrint;
 	TSharedPtr<FFSMapState> Shared = State;
 
 	auto Installed = [Shared]() { return Shared->HasFieldArchitect() ? EVisibility::Visible : EVisibility::Collapsed; };
@@ -64,19 +65,9 @@ void SFSFlowsheetPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(STextBlock)
-				.Text_Lambda([this]()
-				{
-					const AFSSurveyStation* Held = Station.Get();
-					if (!Held || !Held->HasPrint())
-					{
-						return LOCTEXT("TrayEmpty", "The Print tray is empty.");
-					}
-					const Domain::FlowsheetDescription* Print = State->PrintDescription();
-					return Print ? FText::FromString(FSText::From(Print->Name))
-					             : LOCTEXT("PrintUnknown", "A print of a Flowsheet Field Architect does not know.");
-				})
-				.Font(FSUiStyle::Font(11, true))
-				.ColorAndOpacity(FSUiStyle::Phosphor)
+				.Text(TAttribute<FText>::CreateSP(this, &SFSFlowsheetPanel::TrayText))
+				.Font_Lambda([this]() { return FSUiStyle::Font(IsTrayProblem() ? 10 : 11, !IsTrayProblem()); })
+				.ColorAndOpacity_Lambda([this]() { return FSlateColor(IsTrayProblem() ? FSUiStyle::Warning : FSUiStyle::Phosphor); })
 				.AutoWrapText(true)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
@@ -84,9 +75,9 @@ void SFSFlowsheetPanel::Construct(const FArguments& InArgs)
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 4.f, 0.f)
 				[
-					FSUi::Button(LOCTEXT("InsertPrint", "Insert print"), FOnClicked::CreateLambda([this]()
+					FSUi::Button(LOCTEXT("InsertPrint", "Insert print..."), FOnClicked::CreateLambda([this]()
 					{
-						FSStationRequests::InsertPrint(Station.Get(), Player.Get());
+						OnInsertPrint.ExecuteIfBound();
 						return FReply::Handled();
 					}))
 				]
@@ -301,6 +292,33 @@ FText SFSFlowsheetPanel::PinText() const
 	case Application::PinToSourceResult::NoSuchSource: return LOCTEXT("PinGone", "The Flowsheet no longer has this Source node.");
 	}
 	return FText();
+}
+
+FText SFSFlowsheetPanel::TrayText() const
+{
+	const AFSSurveyStation* Held = Station.Get();
+	if (!Held || !Held->HasPrint())
+	{
+		return LOCTEXT("TrayEmpty", "The Print tray is empty.");
+	}
+	if (const Domain::FlowsheetDescription* Print = State->PrintDescription())
+	{
+		return FText::FromString(FSText::From(Print->Name));
+	}
+	if (!State->FieldArchitectDescribes())
+	{
+		return LOCTEXT("PrintNoLink", "This version of Field Architect can't share its Flowsheets with Field Surveyor yet, "
+		                              "so the print's Flowsheet can't be named or its Source nodes listed.");
+	}
+	return State->PrintStatus() == Domain::DescribeStatus::Missing
+		? LOCTEXT("PrintMissing", "This print's Flowsheet is no longer in this save.")
+		: LOCTEXT("PrintAsking", "Asking Field Architect about this print's Flowsheet...");
+}
+
+bool SFSFlowsheetPanel::IsTrayProblem() const
+{
+	const AFSSurveyStation* Held = Station.Get();
+	return Held && Held->HasPrint() && !State->PrintDescription();
 }
 
 #undef LOCTEXT_NAMESPACE

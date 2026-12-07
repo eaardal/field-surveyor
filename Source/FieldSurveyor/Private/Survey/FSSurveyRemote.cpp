@@ -3,6 +3,7 @@
 #include "FGCharacterPlayer.h"
 #include "FGPlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSCarriedPrints.h"
 #include "Infrastructure/FSInventoryPurse.h"
 #include "Infrastructure/FSText.h"
 #include "Net/UnrealNetwork.h"
@@ -70,12 +71,12 @@ void UFSSurveyRemote::ServerChart_Implementation(AFSSurveyStation* Station, int3
 	}
 }
 
-void UFSSurveyRemote::ServerInsertPrint_Implementation(AFSSurveyStation* Station)
+void UFSSurveyRemote::ServerInsertPrint_Implementation(AFSSurveyStation* Station, const FString& Flowsheet)
 {
 	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
 	if (Station && Player)
 	{
-		(void)Station->InsertPrintFrom(Player->GetInventory());
+		(void)Station->InsertPrintFrom(FSCarriedPrints::InventoriesOf(Player), Flowsheet);
 	}
 }
 

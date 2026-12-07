@@ -22,6 +22,8 @@ public:
 		SLATE_ARGUMENT(TSharedPtr<FFSMapState>, State)
 		SLATE_ATTRIBUTE(AFSSurveyStation*, Station)
 		SLATE_ARGUMENT(APlayerController*, Player)
+		// Insert print: the screen opens the chooser of the prints the player carries.
+		SLATE_EVENT(FSimpleDelegate, OnInsertPrint)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -31,6 +33,9 @@ public:
 	// is missing.
 	std::optional<FieldSurveyor::Application::PinToSourceResult> CheckPin() const;
 	FText PinText() const;
+	// What the panel says of the print in the tray: its Flowsheet's name, or why there is none.
+	FText TrayText() const;
+	bool IsTrayProblem() const;
 
 private:
 	void RebuildSources();
@@ -39,6 +44,7 @@ private:
 	TSharedPtr<FFSMapState> State;
 	TAttribute<AFSSurveyStation*> Station;
 	TWeakObjectPtr<APlayerController> Player;
+	FSimpleDelegate OnInsertPrint;
 	TSharedPtr<SVerticalBox> SourceRows;
 	// What the rows were built for: the Flowsheet and its Source node ids.
 	FString Listed;

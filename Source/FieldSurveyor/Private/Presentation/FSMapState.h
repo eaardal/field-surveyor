@@ -12,6 +12,7 @@
 #include "Domain/SurveyGrid.h"
 #include "Domain/Sweep.h"
 #include "Domain/Tile.h"
+#include "Infrastructure/FSCarriedPrints.h"
 #include "Presentation/FSMapView.h"
 #include "Presentation/FSRevealedMapImage.h"
 
@@ -46,10 +47,15 @@ public:
 	// --- Field Architect, when installed
 
 	bool HasFieldArchitect() const { return bFieldArchitect; }
+	// Whether the installed Field Architect offers Describe a Flowsheet: older versions do not, and
+	// without it no print's Flowsheet can be named or listed.
+	bool FieldArchitectDescribes() const { return bFieldArchitectDescribes; }
+	// What Field Architect last said of the print's Flowsheet.
+	FieldSurveyor::Domain::DescribeStatus PrintStatus() const;
 	// The Flowsheet of the print in the station's Print tray, as Field Architect describes it.
 	const FieldSurveyor::Domain::FlowsheetDescription* PrintDescription() const;
 	const FieldSurveyor::Domain::FlowsheetDescription* Described(const FieldSurveyor::Domain::FlowsheetId& Flowsheet) const;
-	// The Flowsheet's name, or its id where Field Architect cannot say.
+	// The Flowsheet's name, or the start of its id where Field Architect cannot say.
 	FString FlowsheetName(const FieldSurveyor::Domain::FlowsheetId& Flowsheet) const;
 	// Whether the node's resource is one the print's Flowsheet takes from the world.
 	bool IsWantedByPrint(const FieldSurveyor::Domain::Node& Node) const;
@@ -72,6 +78,10 @@ public:
 	std::optional<FieldSurveyor::Domain::SourceNodeId> SelectedSource;
 	// The Flowsheet of the print in the station's tray (set by the station's screen); empty for none.
 	FString PrintFlowsheet;
+	// The Flowsheet Prints the local player carries, read with the survey.
+	TArray<FFSCarriedPrint> CarriedPrints;
+	// Lists these as carried from now on (for specs).
+	void UseCarriedPrints(const TArray<FFSCarriedPrint>& Prints);
 	// The node marker under the cursor, and the cursor on the map widget (set by the map).
 	std::optional<FieldSurveyor::Domain::NodeId> HoveredNode;
 	FVector2D HoverAt = FVector2D::ZeroVector;
@@ -110,6 +120,9 @@ private:
 
 	mutable std::map<FieldSurveyor::Domain::ResourceId, bool> FluidResources;
 	bool bFieldArchitect = false;
+	bool bFieldArchitectDescribes = false;
+	bool bCarriedOverride = false;
+	std::map<FieldSurveyor::Domain::FlowsheetId, FieldSurveyor::Domain::DescribeStatus> DescribeStatuses;
 	double SinceDescribed = 0.0;
 	bool bShowSweeps = true;
 	double SinceSlowRead = 0.0;

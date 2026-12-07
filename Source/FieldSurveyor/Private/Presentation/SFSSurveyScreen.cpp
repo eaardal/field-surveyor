@@ -15,6 +15,7 @@
 #include "Presentation/SFSFlowsheetPanel.h"
 #include "Presentation/SFSMapPanels.h"
 #include "Presentation/SFSPaymentDialog.h"
+#include "Presentation/SFSPrintChooser.h"
 #include "Presentation/SFSNodeTooltip.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Survey/FSStationRequests.h"
@@ -144,7 +145,11 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 							[
-								SNew(SFSFlowsheetPanel).State(State).Station(Station).Player(Player.Get())
+								SNew(SFSFlowsheetPanel)
+								.State(State)
+								.Station(Station)
+								.Player(Player.Get())
+								.OnInsertPrint(FSimpleDelegate::CreateSP(this, &SFSSurveyScreen::OpenPrintChooser))
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 							[
@@ -511,7 +516,13 @@ void SFSSurveyScreen::OpenChartPayment()
 
 void SFSSurveyScreen::ShowPayment(const TSharedRef<SFSPaymentDialog>& Dialog)
 {
+	ShowDialog(Dialog);
 	PaymentDialog = Dialog;
+}
+
+void SFSSurveyScreen::ShowDialog(const TSharedRef<SWidget>& Dialog)
+{
+	ClosePayment();
 	PaymentHost->SetContent(Dialog);
 	PaymentHost->SetVisibility(EVisibility::Visible);
 }
@@ -519,8 +530,33 @@ void SFSSurveyScreen::ShowPayment(const TSharedRef<SFSPaymentDialog>& Dialog)
 void SFSSurveyScreen::ClosePayment()
 {
 	PaymentDialog.Reset();
+	PrintChooserDialog.Reset();
 	PaymentHost->SetContent(SNullWidget::NullWidget);
 	PaymentHost->SetVisibility(EVisibility::Collapsed);
+}
+
+void SFSSurveyScreen::OpenPrintChooser()
+{
+	const TSharedPtr<FFSMapState> Shared = State;
+	const TSharedRef<SFSPrintChooser> Chooser = SNew(SFSPrintChooser)
+		.Prints(State->CarriedPrints)
+		.InTray(State->PrintFlowsheet)
+		.NameOf([Shared](const FString& Flowsheet)
+		{
+			return FText::FromString(Shared->FlowsheetName(Domain::FlowsheetId{FSText::ToStd(Flowsheet)}));
+		})
+		.Note(State->FieldArchitectDescribes()
+			      ? FText()
+			      : LOCTEXT("PrintChooserNoNames", "This version of Field Architect doesn't share its Flowsheets' names, so "
+			                                       "each print goes by the start of its Flowsheet's id."))
+		.OnChoose(FFSOnChoosePrint::CreateLambda([this](const FString& Flowsheet)
+		{
+			FSStationRequests::InsertPrint(Station.Get(), Player.Get(), Flowsheet);
+			ClosePayment();
+		}))
+		.OnCancel(FSimpleDelegate::CreateSP(this, &SFSSurveyScreen::ClosePayment));
+	ShowDialog(Chooser);
+	PrintChooserDialog = Chooser;
 }
 
 FText SFSSurveyScreen::SweepText() const

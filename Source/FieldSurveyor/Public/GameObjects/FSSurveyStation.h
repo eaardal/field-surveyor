@@ -63,9 +63,10 @@ public:
 	bool HasPrint() const { return mPrint.IsValid(); }
 	// The Flowsheet the print in the tray shows; empty without one.
 	FString PrintFlowsheet() const;
-	// On the server: moves the first Flowsheet Print in the inventory into the tray, after giving
-	// back the one there. False when there is none, or no room for the old one.
-	bool InsertPrintFrom(UFGInventoryComponent* Inventory);
+	// On the server: moves a print of the Flowsheet (any print, for an empty id) from the first of
+	// the inventories that holds one into the tray, after giving back the one there to the first
+	// inventory. False when there is none, or no room for the old one.
+	bool InsertPrintFrom(TConstArrayView<UFGInventoryComponent*> Inventories, const FString& Flowsheet);
 	// On the server: gives the print back, when the inventory has room.
 	bool TakePrintBackTo(UFGInventoryComponent* Inventory);
 	// Puts an item in the tray, or empties it (an invalid item).

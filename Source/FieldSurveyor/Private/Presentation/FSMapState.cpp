@@ -80,6 +80,7 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 		Pins = Survey->Pins();
 		Uplink = Survey->Uplink();
 		bFieldArchitect = FFSFieldArchitectLink::FindSubsystem(World) != nullptr;
+		bFieldArchitectDescribes = bFieldArchitect && FFSFieldArchitectLink::CanDescribe(World);
 		Stations.Reset();
 		for (TActorIterator<AFSSurveyStation> It(World); It; ++It)
 		{
@@ -87,8 +88,10 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 		}
 	}
 
-	const bool bPrintUndescribed = !PrintFlowsheet.IsEmpty() && !PrintDescription();
-	if (bFieldArchitect && (SinceDescribed >= DescribeSeconds || bPrintUndescribed))
+	// A print just put in the tray is described at once; asked of again only every 2 s after.
+	const bool bPrintUnasked = !PrintFlowsheet.IsEmpty()
+		&& !DescribeStatuses.contains(Domain::FlowsheetId{FSText::ToStd(PrintFlowsheet)});
+	if (bFieldArchitectDescribes && (SinceDescribed >= DescribeSeconds || bPrintUnasked))
 	{
 		SinceDescribed = 0.0;
 		DescribeFlowsheets(World);
@@ -110,6 +113,10 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 	if (!Controller)
 	{
 		Controller = UGameplayStatics::GetPlayerController(World, 0);
+	}
+	if (!bCarriedOverride && bFieldArchitect)
+	{
+		CarriedPrints = FSCarriedPrints::Of(Controller);
 	}
 	if (const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr)
 	{
@@ -170,10 +177,16 @@ void FFSMapState::DescribeFlowsheets(const UWorld* World)
 	{
 		Wanted.insert(Pin.Target.Flowsheet);
 	}
+	for (const FFSCarriedPrint& Print : CarriedPrints)
+	{
+		Wanted.insert(Domain::FlowsheetId{FSText::ToStd(Print.Flowsheet)});
+	}
 	Flowsheets.clear();
+	DescribeStatuses.clear();
 	for (const Domain::FlowsheetId& Flowsheet : Wanted)
 	{
 		FFSFieldArchitectLink::FDescribed Answer = FFSFieldArchitectLink::Describe(World, Flowsheet);
+		DescribeStatuses.emplace(Flowsheet, Answer.Status);
 		if (Answer.Description)
 		{
 			Flowsheets.emplace(Flowsheet, std::move(*Answer.Description));
@@ -195,7 +208,25 @@ const Domain::FlowsheetDescription* FFSMapState::PrintDescription() const
 FString FFSMapState::FlowsheetName(const Domain::FlowsheetId& Flowsheet) const
 {
 	const Domain::FlowsheetDescription* Description = Described(Flowsheet);
-	return FSText::From(Description && !Description->Name.empty() ? Description->Name : Flowsheet.Value());
+	if (Description && !Description->Name.empty())
+	{
+		return FSText::From(Description->Name);
+	}
+	// A Flowsheet id is a GUID: its first part tells prints apart.
+	return FString::Printf(TEXT("Flowsheet %s"), *FSText::From(Flowsheet.Value()).Left(8));
+}
+
+Domain::DescribeStatus FFSMapState::PrintStatus() const
+{
+	const auto Found = PrintFlowsheet.IsEmpty() ? DescribeStatuses.end()
+	                                            : DescribeStatuses.find(Domain::FlowsheetId{FSText::ToStd(PrintFlowsheet)});
+	return Found == DescribeStatuses.end() ? Domain::DescribeStatus::Unavailable : Found->second;
+}
+
+void FFSMapState::UseCarriedPrints(const TArray<FFSCarriedPrint>& Prints)
+{
+	bCarriedOverride = true;
+	CarriedPrints = Prints;
 }
 
 bool FFSMapState::IsWantedByPrint(const Domain::Node& Node) const

@@ -92,6 +92,12 @@ AActor* FFSFieldArchitectLink::FindSubsystem(const UWorld* World)
 	return nullptr;
 }
 
+bool FFSFieldArchitectLink::CanDescribe(const UWorld* World)
+{
+	const AActor* Subsystem = FindSubsystem(World);
+	return Subsystem && Subsystem->FindFunction(DescribeFunction);
+}
+
 FFSFieldArchitectLink::FDescribed FFSFieldArchitectLink::Describe(const UWorld* World, const Domain::FlowsheetId& Flowsheet)
 {
 	AActor* Subsystem = FindSubsystem(World);

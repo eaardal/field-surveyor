@@ -3,6 +3,7 @@
 #include "FGCharacterPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSCarriedPrints.h"
 #include "Infrastructure/FSInventoryPurse.h"
 #include "Infrastructure/FSText.h"
 #include "Survey/FSSurveyRemote.h"
@@ -82,7 +83,7 @@ namespace FSStationRequests
 		}
 	}
 
-	void InsertPrint(AFSSurveyStation* Station, APlayerController* Player)
+	void InsertPrint(AFSSurveyStation* Station, APlayerController* Player, const FString& Flowsheet)
 	{
 		if (!Station)
 		{
@@ -90,11 +91,12 @@ namespace FSStationRequests
 		}
 		if (IsServer(Station))
 		{
-			(void)Station->InsertPrintFrom(InventoryOf(Player));
+			const AFGCharacterPlayer* Character = Player ? Cast<AFGCharacterPlayer>(Player->GetPawn()) : nullptr;
+			(void)Station->InsertPrintFrom(FSCarriedPrints::InventoriesOf(Character), Flowsheet);
 		}
 		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
 		{
-			Remote->ServerInsertPrint(Station);
+			Remote->ServerInsertPrint(Station, Flowsheet);
 		}
 	}
 

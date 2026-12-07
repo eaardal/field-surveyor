@@ -246,6 +246,16 @@ void FFSShotsSpec::Define()
 			Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"}};
 		Screen->OpenSweepPayment();
 		FSShots::Shoot(*this, Screen, TEXT("pay-sweep"));
+		Screen->ClosePayment();
+
+		// Insert print, with two Flowsheets' prints carried, one in hand.
+		TArray<FFSCarriedPrint> Prints;
+		FSCarriedPrints::Count(Prints, TEXT("6c2e8f2b-4f1f-9ca1-321c-16952cbf63fc"), false);
+		FSCarriedPrints::Count(Prints, TEXT("6c2e8f2b-4f1f-9ca1-321c-16952cbf63fc"), false);
+		FSCarriedPrints::Count(Prints, TEXT("49ded0b5-4eed-7724-ccb7-96bfcedb64b0"), true);
+		Screen->MapState()->UseCarriedPrints(Prints);
+		Screen->OpenPrintChooser();
+		FSShots::Shoot(*this, Screen, TEXT("print-chooser"));
 	});
 
 	It("tablet", [this]()

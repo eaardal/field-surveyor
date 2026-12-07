@@ -31,9 +31,9 @@ public:
 	void ServerSweep(AFSSurveyStation* Station, const TArray<FString>& Resources);
 	UFUNCTION(Server, Reliable)
 	void ServerChart(AFSSurveyStation* Station, int32 Tile);
-	// The station's Print tray: the player's first Flowsheet Print in, or the print back.
+	// The station's Print tray: a print of the Flowsheet the player carries in, or the print back.
 	UFUNCTION(Server, Reliable)
-	void ServerInsertPrint(AFSSurveyStation* Station);
+	void ServerInsertPrint(AFSSurveyStation* Station, const FString& Flowsheet);
 	UFUNCTION(Server, Reliable)
 	void ServerTakeBackPrint(AFSSurveyStation* Station);
 

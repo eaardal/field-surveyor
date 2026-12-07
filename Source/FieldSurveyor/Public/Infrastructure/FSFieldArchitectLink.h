@@ -38,6 +38,8 @@ public:
 	static bool IsInstalled();
 	// Field Architect's world subsystem in this world, if it is loaded.
 	static AActor* FindSubsystem(const UWorld* World);
+	// Whether Field Architect offers Describe a Flowsheet: older versions do not.
+	static bool CanDescribe(const UWorld* World);
 	// Asks Field Architect to describe the Flowsheet; Unavailable when it is not installed,
 	// lacks the call, or answers what this version cannot read.
 	static FDescribed Describe(const UWorld* World, const FieldSurveyor::Domain::FlowsheetId& Flowsheet);
