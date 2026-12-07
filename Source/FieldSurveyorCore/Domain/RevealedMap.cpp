@@ -7,6 +7,9 @@ namespace FieldSurveyor::Domain
 {
     namespace
     {
+        // The game's fog of war marks uncovered ground at about half brightness.
+        constexpr int RevealScale = 2;
+
         // The side of a square image of this many pixels; 0 for none.
         int SquareSide(std::size_t pixels)
         {
@@ -73,7 +76,7 @@ namespace FieldSurveyor::Domain
                     brightest = std::max(brightest, raw[pixel * stride + channel]);
                 }
             }
-            map.Revealed[pixel] = brightest;
+            map.Revealed[pixel] = static_cast<std::uint8_t>(std::min(brightest * RevealScale, 255));
         }
         return map;
     }

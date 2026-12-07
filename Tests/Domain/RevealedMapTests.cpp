@@ -19,21 +19,30 @@ namespace
 
 TEST_CASE("The revealed map takes the channel that varies, not an alpha that is the same everywhere", "[RevealedMap]")
 {
-    const std::vector<std::uint8_t> raw = RedOnly(0, 255, 128, 0);
+    const std::vector<std::uint8_t> raw = RedOnly(0, 100, 50, 0);
     const std::optional<RevealedMap> map = RevealedMapFromFogOfWar(raw);
 
     REQUIRE(map.has_value());
     CHECK(map->Resolution == 2);
-    CHECK(map->Revealed == std::vector<std::uint8_t>{0, 255, 128, 0});
+    CHECK(map->Revealed == std::vector<std::uint8_t>{0, 200, 100, 0});
+}
+
+TEST_CASE("The game marks uncovered ground at half brightness: 128 and up is all revealed", "[RevealedMap]")
+{
+    // A save's fog of war: the red byte from 0 to 129, the alpha 255 everywhere.
+    const std::optional<RevealedMap> map = RevealedMapFromFogOfWar(RedOnly(0, 64, 128, 129));
+
+    REQUIRE(map.has_value());
+    CHECK(map->Revealed == std::vector<std::uint8_t>{0, 128, 255, 255});
 }
 
 TEST_CASE("Where two channels vary, the brighter counts", "[RevealedMap]")
 {
-    const std::vector<std::uint8_t> raw = {10, 0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 90, 0, 40, 0};
+    const std::vector<std::uint8_t> raw = {10, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 90, 0, 40, 0};
     const std::optional<RevealedMap> map = RevealedMapFromFogOfWar(raw);
 
     REQUIRE(map.has_value());
-    CHECK(map->Revealed == std::vector<std::uint8_t>{10, 200, 0, 90});
+    CHECK(map->Revealed == std::vector<std::uint8_t>{20, 200, 0, 180});
 }
 
 TEST_CASE("A fog of war set the same everywhere is all revealed only if every channel is set", "[RevealedMap]")
@@ -50,14 +59,14 @@ TEST_CASE("A fog of war set the same everywhere is all revealed only if every ch
     CHECK(opaqueOnly->Revealed == std::vector<std::uint8_t>{0, 0, 0, 0});
 }
 
-TEST_CASE("One byte a pixel is read as it is", "[RevealedMap]")
+TEST_CASE("One byte a pixel is read as the one channel", "[RevealedMap]")
 {
     const std::vector<std::uint8_t> raw = {0, 50, 100, 150, 200, 250, 0, 0, 7};
     const std::optional<RevealedMap> map = RevealedMapFromFogOfWar(raw);
 
     REQUIRE(map.has_value());
     CHECK(map->Resolution == 3);
-    CHECK(map->Revealed == raw);
+    CHECK(map->Revealed == std::vector<std::uint8_t>{0, 100, 200, 255, 255, 255, 0, 0, 14});
 }
 
 TEST_CASE("Data that is not a square image is no revealed map", "[RevealedMap]")
@@ -71,9 +80,9 @@ TEST_CASE("A map point reads the pixel under it, row by row from the north", "[R
     const std::optional<RevealedMap> map = RevealedMapFromFogOfWar(RedOnly(10, 20, 30, 40));
 
     REQUIRE(map.has_value());
-    CHECK(map->At(0.1, 0.1) == 10);
-    CHECK(map->At(0.9, 0.1) == 20);
-    CHECK(map->At(0.1, 0.9) == 30);
-    CHECK(map->At(0.9, 0.9) == 40);
-    CHECK(map->At(-1.0, 2.0) == 30);
+    CHECK(map->At(0.1, 0.1) == 20);
+    CHECK(map->At(0.9, 0.1) == 40);
+    CHECK(map->At(0.1, 0.9) == 60);
+    CHECK(map->At(0.9, 0.9) == 80);
+    CHECK(map->At(-1.0, 2.0) == 60);
 }

@@ -25,5 +25,8 @@ namespace FieldSurveyor::Domain
     // (or one). A channel that is the same everywhere (an opaque alpha) says nothing, so a cell
     // takes the brightest of the channels that vary. Where none varies, the map is all revealed
     // only if every channel is set. Empty for data that is no square image.
+    //
+    // A save's fog of war holds the reveal in its red byte, from 0 to about 128 where the player
+    // has been (seen in a save in December 2026): 128 and up counts as all revealed.
     FS_CORE_API std::optional<RevealedMap> RevealedMapFromFogOfWar(std::span<const std::uint8_t> raw);
 }
