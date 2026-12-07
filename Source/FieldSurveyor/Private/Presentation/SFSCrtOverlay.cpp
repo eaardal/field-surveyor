@@ -47,12 +47,13 @@ int32 SFSCrtOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGe
 	Band(FVector2f(0.f, 0.f), FVector2f(Size.X, Edge), Inwards, Orient_Horizontal);
 	Band(FVector2f(0.f, Size.Y - Edge), FVector2f(Size.X, Edge), Outwards, Orient_Horizontal);
 
-	// The glass's rounded corners: a thick dark rounded outline around the screen.
+	// The glass's rounded corners: a thick dark rounded outline around the screen. Slate fills a
+	// rounded box with the draw's tint, not the brush's (white unless given), so the fill is clear.
 	FSlateBrush Glass;
 	Glass.DrawAs = ESlateBrushDrawType::RoundedBox;
-	Glass.TintColor = FSlateColor(FLinearColor::Transparent);
 	Glass.OutlineSettings = FSlateBrushOutlineSettings(FVector4(TubeCorner, TubeCorner, TubeCorner, TubeCorner),
 	                                                   FSlateColor(FLinearColor(0.f, 0.f, 0.f, 0.9f)), 10.f);
-	FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), &Glass);
+	FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), &Glass,
+	                           ESlateDrawEffect::None, FLinearColor::Transparent);
 	return LayerId + 2;
 }

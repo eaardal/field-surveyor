@@ -96,6 +96,12 @@ distrobox enter sfmod -- Scripts/package-win64.sh
 `Scripts/run-specs.sh [Filter]` does the editor build and the spec run in one, and prints each
 spec's result (full log in `Saved/spec-run.log`).
 
+`Scripts/screenshots.sh [folder]` draws the station's and the tablet's screens offscreen into
+`Saved/FSShots` (the `FSShots` test, `Private/Tests/FSScreenshots.cpp`; it needs the GPU, so build
+first with `run-specs.sh`). Look at the pictures after any change to a screen: the specs never paint
+Slate. The test fails a picture that is mostly white. The starter project's map slices and resource
+icons are plain white stubs, so charted tiles show only their green tint there.
+
 A spec run also logs many `LogClass: Error: ... is not initialized properly` lines and a few
 `RelativePath` errors. They come from the starter project and the engine, not from us.
 
@@ -198,6 +204,12 @@ script. Without it a build fails at once with `ConflictingInstance`.
   `ShouldBlockDismantleSample` is true.
 - The actor outlines itself in `StartIsLookedAtForDismantle`, with
   `ByCharacter->GetOutline()->ShowOutline(this, EOutlineColor::OC_DISMANTLE)`.
+
+**Slate:**
+- `FSlateDrawElement::MakeBox` fills with the tint passed to it (white by default) and ignores the
+  brush's `TintColor`. Only widgets (SImage, SBorder, SButton) multiply the brush's tint in. A rounded
+  box's outline takes `OutlineSettings.Color`. So draw a hollow rounded box with
+  `FLinearColor::Transparent` as the tint. Our screen's glass once filled the whole screen white this way.
 
 **Specs:**
 - Make spec worlds with `UWorld::CreateWorld(EWorldType::Game, false)`, plus

@@ -18,32 +18,29 @@ namespace
 	constexpr double ArmTrailRadians = 0.6;
 	constexpr double ArmLength = 1.5; // map units: past every corner from anywhere on the map
 
-	FSlateBrush ShapeBrush(bool bFilled, bool bRound)
-	{
-		FSlateBrush Brush;
-		Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
-		Brush.TintColor = FSlateColor(bFilled ? FLinearColor::White : FLinearColor::Transparent);
-		Brush.OutlineSettings.Color = FSlateColor(FLinearColor::White);
-		Brush.OutlineSettings.Width = 2.f;
-		Brush.OutlineSettings.RoundingType =
-			bRound ? ESlateBrushRoundingType::HalfHeightRadius : ESlateBrushRoundingType::FixedRadius;
-		Brush.OutlineSettings.CornerRadii = FVector4(3.f, 3.f, 3.f, 3.f);
-		return Brush;
-	}
-
-	const FSlateBrush* MapShape(bool bFilled, bool bRound)
-	{
-		static const FSlateBrush Shapes[4] = {ShapeBrush(false, false), ShapeBrush(false, true), ShapeBrush(true, false),
-		                                      ShapeBrush(true, true)};
-		return &Shapes[(bFilled ? 2 : 0) + (bRound ? 1 : 0)];
-	}
-
 	void Box(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& At,
 	         const FVector2D& Size, const FSlateBrush* Brush, const FLinearColor& Tint)
 	{
 		FSlateDrawElement::MakeBox(Out, Layer,
 		                           Geometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(At))),
 		                           Brush, ESlateDrawEffect::None, Tint);
+	}
+
+	// A marker's square or disc, a ring, a selection outline. Slate fills a rounded box with the
+	// draw's tint and outlines it in the brush's outline colour: FSlateDrawElement::MakeBox ignores
+	// the brush's own TintColor. So the colour goes on both, and a hollow shape is drawn with a
+	// clear tint.
+	void Shape(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& At,
+	           const FVector2D& Size, bool bFilled, bool bRound, const FLinearColor& Color)
+	{
+		FSlateBrush Brush;
+		Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
+		Brush.OutlineSettings.Color = FSlateColor(Color);
+		Brush.OutlineSettings.Width = 2.f;
+		Brush.OutlineSettings.RoundingType =
+			bRound ? ESlateBrushRoundingType::HalfHeightRadius : ESlateBrushRoundingType::FixedRadius;
+		Brush.OutlineSettings.CornerRadii = FVector4(3.f, 3.f, 3.f, 3.f);
+		Box(Out, Layer, Geometry, At, Size, &Brush, bFilled ? Color : FLinearColor::Transparent);
 	}
 
 	void Line(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& From,
@@ -156,7 +153,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		const Domain::Tile Tile = *State->SelectedTile;
 		const FVector2D TopLeft = View.ToLocal(FVector2D(Tile.Column() * Step, Tile.Row() * Step), Size);
 		const FVector2D BottomRight = View.ToLocal(FVector2D((Tile.Column() + 1) * Step, (Tile.Row() + 1) * Step), Size);
-		Box(Out, Layer + 2, Geometry, TopLeft, BottomRight - TopLeft, MapShape(false, false), FSUiStyle::Selection);
+		Shape(Out, Layer + 2, Geometry, TopLeft, BottomRight - TopLeft, false, false, FSUiStyle::Selection);
 	}
 }
 
@@ -207,8 +204,8 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		Backing.A *= Brightness;
 
 		// Hollow when unclaimed, solid when claimed; wells square, the rest round.
-		Box(Out, Layer, Geometry, At, MarkerBox, MapShape(true, bRound), Node.Claimed ? Color : Backing);
-		Box(Out, Layer + 1, Geometry, At, MarkerBox, MapShape(false, bRound), Color);
+		Shape(Out, Layer, Geometry, At, MarkerBox, true, bRound, Node.Claimed ? Color : Backing);
+		Shape(Out, Layer + 1, Geometry, At, MarkerBox, false, bRound, Color);
 		if (const FSlateBrush* Icon = FSResourceInfo::Icon(Node.Resource))
 		{
 			const FVector2D IconBox = MarkerBox * 0.7;
@@ -218,7 +215,7 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		if (State->IsWantedByPrint(Node))
 		{
 			const FVector2D Wanted = MarkerBox + FVector2D(6.0, 6.0);
-			Box(Out, Layer + 1, Geometry, At - FVector2D(3.0, 3.0), Wanted, MapShape(false, bRound),
+			Shape(Out, Layer + 1, Geometry, At - FVector2D(3.0, 3.0), Wanted, false, bRound,
 			    FSUiStyle::Warning * FLinearColor(1.f, 1.f, 1.f, Brightness));
 		}
 		// A pinned node carries a dot and its Flowsheet's name.
@@ -226,13 +223,13 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		{
 			const FVector2D Pin(Marker * 0.4f, Marker * 0.4f);
 			const FLinearColor PinColor = FSUiStyle::Selection * FLinearColor(1.f, 1.f, 1.f, Brightness);
-			Box(Out, Layer + 3, Geometry, At + FVector2D(Marker - Pin.X * 0.6, -Pin.Y * 0.4), Pin, MapShape(true, true), PinColor);
+			Shape(Out, Layer + 3, Geometry, At + FVector2D(Marker - Pin.X * 0.6, -Pin.Y * 0.4), Pin, true, true, PinColor);
 			Label(Out, Layer + 3, Geometry, At + FVector2D(Marker + 4.0, -2.0), State->FlowsheetName(Pinned->Flowsheet), PinColor);
 		}
 		if (State->SelectedNode && *State->SelectedNode == Node.Id)
 		{
 			const FVector2D Ring = MarkerBox + FVector2D(8.0, 8.0);
-			Box(Out, Layer + 3, Geometry, At - FVector2D(4.0, 4.0), Ring, MapShape(false, bRound), FSUiStyle::Selection);
+			Shape(Out, Layer + 3, Geometry, At - FVector2D(4.0, 4.0), Ring, false, bRound, FSUiStyle::Selection);
 		}
 	}
 }
@@ -244,8 +241,8 @@ void SFSSurveyMap::PaintOrientation(const FGeometry& Geometry, FSlateWindowEleme
 	{
 		const FVector2D At = State->View.ToLocal(MapPoint, Size);
 		const FVector2D Half(Side / 2.f, Side / 2.f);
-		Box(Out, Layer, Geometry, At - Half, Half * 2.0, MapShape(true, bRound), FSUiStyle::Screen);
-		Box(Out, Layer + 1, Geometry, At - Half, Half * 2.0, MapShape(false, bRound), Color);
+		Shape(Out, Layer, Geometry, At - Half, Half * 2.0, true, bRound, FSUiStyle::Screen);
+		Shape(Out, Layer + 1, Geometry, At - Half, Half * 2.0, false, bRound, Color);
 		Label(Out, Layer + 1, Geometry, At + FVector2D(Half.X + 4.0, -7.0), Text, Color);
 		return At;
 	};

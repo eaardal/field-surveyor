@@ -1,0 +1,195 @@
+// Renders the survey screens offscreen to PNG files, to look at them without the game: a few
+// charted tiles with nodes of each purity, on the station's screen and the tablet's. Not a test of
+// behaviour, so it lives outside the FieldSurveyor test path. It needs a real RHI (no -nullrhi):
+//
+//   distrobox enter sfmod -- Scripts/screenshots.sh [folder]
+//
+// Pictures go to -FSShotsDir, or Saved/FSShots in the project. Field Architect's FAScreenshots.cpp
+// is the pattern.
+
+#include "ContentStreaming.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
+#include "GameObjects/FSContentRegistration.h"
+#include "GameObjects/FSSurveyStation.h"
+#include "HAL/FileManager.h"
+#include "ImageUtils.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Presentation/FSMapState.h"
+#include "Presentation/SFSSurveyMap.h"
+#include "Presentation/SFSSurveyScreen.h"
+#include "Presentation/SFSTabletScreen.h"
+#include "RenderingThread.h"
+#include "Resources/FGResourceNode.h"
+#include "Slate/WidgetRenderer.h"
+#include "Survey/FSSurveySubsystem.h"
+#include "TextureCompiler.h"
+#include "TextureResource.h"
+
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+
+using namespace FieldSurveyor;
+
+namespace FSShots
+{
+	struct FShotNode
+	{
+		const TCHAR* Resource;
+		FVector2D MapPoint;
+		EResourcePurity Purity;
+		bool bClaimed;
+	};
+
+	// Nodes across the four middle tiles (C3, D3, C4, D4), which are charted.
+	const FShotNode Nodes[] = {
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.38, 0.41}, RP_Pure, false},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.44, 0.36}, RP_Normal, true},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"), {0.58, 0.45}, RP_Inpure, false},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"), {0.62, 0.58}, RP_Normal, false},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/Stone/Desc_Stone.Desc_Stone_C"), {0.41, 0.6}, RP_Normal, false},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/Coal/Desc_Coal.Desc_Coal_C"), {0.53, 0.62}, RP_Pure, true},
+	};
+
+	FString Folder()
+	{
+		FString Dir;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("FSShotsDir="), Dir))
+		{
+			Dir = FPaths::ProjectSavedDir() / TEXT("FSShots");
+		}
+		return Dir;
+	}
+
+	// Draws the widget a few times (so layout settles) and saves a PNG. The screens are dark CRT
+	// glass: a picture more than a tenth near-white means something is drawn over them (as the
+	// glass's rounded box once was, filled white), and fails the test.
+	bool Shoot(FAutomationTestBase& Test, const TSharedRef<SWidget>& Widget, const FString& Name,
+	           FIntPoint Size = FIntPoint(1920, 1080))
+	{
+		if (!FApp::CanEverRender())
+		{
+			Test.AddWarning(TEXT("No renderer (-nullrhi?): no screenshots."));
+			return false;
+		}
+		FWidgetRenderer Renderer(true, true);
+		// The renderer gamma-corrects; an sRGB target would do it a second time.
+		UTextureRenderTarget2D* Target = FWidgetRenderer::CreateTargetFor(FVector2D(Size), TF_Bilinear, false);
+		Target->AddToRoot();
+		// A first draw asks for the widget's textures. The editor compiles them in the background
+		// and streams their mips in, drawing stand-ins until then: wait for both.
+		Renderer.DrawWidget(Target, Widget, FVector2D(Size), 1.f / 30.f);
+		FlushRenderingCommands();
+		FTextureCompilingManager::Get().FinishAllCompilation();
+		IStreamingManager::Get().StreamAllResources(5.f);
+		IStreamingManager::Get().BlockTillAllRequestsFinished(5.f);
+		for (int32 Pass = 0; Pass < 3; ++Pass)
+		{
+			Renderer.DrawWidget(Target, Widget, FVector2D(Size), 1.f / 30.f);
+		}
+		FlushRenderingCommands();
+		TArray<FColor> Pixels;
+		Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels);
+		Target->RemoveFromRoot();
+		int32 NearWhite = 0;
+		for (FColor& Pixel : Pixels)
+		{
+			Pixel.A = 255;
+			NearWhite += Pixel.R > 220 && Pixel.G > 220 && Pixel.B > 220 ? 1 : 0;
+		}
+		const float WhiteShare = Pixels.Num() > 0 ? static_cast<float>(NearWhite) / Pixels.Num() : 1.f;
+		Test.TestTrue(FString::Printf(TEXT("%s is dark glass (%.1f%% near-white)"), *Name, WhiteShare * 100.f),
+		              WhiteShare < 0.1f);
+		TArray64<uint8> Png;
+		FImageUtils::PNGCompressImageArray(Size.X, Size.Y, Pixels, Png);
+		const FString Path = Folder() / (Name + TEXT(".png"));
+		IFileManager::Get().MakeDirectory(*Folder(), true);
+		Test.AddInfo(FString::Printf(TEXT("FSShots: %s"), *Path));
+		return FFileHelper::SaveArrayToFile(Png, *Path);
+	}
+}
+
+BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	UWorld* World = nullptr;
+	AFSSurveySubsystem* Survey = nullptr;
+	AFSSurveyStation* Station = nullptr;
+
+	// Charts the middle four tiles and places the nodes on them; returns the first node's id.
+	std::optional<Domain::NodeId> Furnish(const FFSMapState& State)
+	{
+		UClass* Blueprint = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
+		Domain::ResourceSet Scannable;
+		std::optional<Domain::NodeId> First;
+		for (const FSShots::FShotNode& Shot : FSShots::Nodes)
+		{
+			UClass* Resource = LoadClass<UFGResourceDescriptor>(nullptr, Shot.Resource);
+			if (!Blueprint || !Resource)
+			{
+				AddError(FString::Printf(TEXT("cannot place %s"), Shot.Resource));
+				continue;
+			}
+			const Domain::WorldPoint At = State.WorldPointOf(Shot.MapPoint);
+			AFGResourceNode* Node = World->SpawnActor<AFGResourceNode>(Blueprint, FTransform(FVector(At.X, At.Y, 0.0)));
+			Node->mResourceClass = Resource;
+			Node->mResourceClassOverride = nullptr;
+			Node->SetResourcePurity(Shot.Purity);
+			Node->mIsOccupied = Shot.bClaimed;
+			Scannable.insert(Domain::ResourceId{TCHAR_TO_UTF8(*Resource->GetPathName())});
+			if (!First)
+			{
+				First = Domain::NodeId{TCHAR_TO_UTF8(*Node->GetPathName())};
+			}
+		}
+		Survey->UseScannable(Scannable);
+		Survey->RefreshNodes();
+		Station->AddCoupons(20);
+		for (const int32 Column : {2, 3})
+		{
+			for (const int32 Row : {2, 3})
+			{
+				(void)Station->Chart(*Domain::Tile::At(Column, Row));
+			}
+		}
+		return First;
+	}
+END_DEFINE_SPEC(FFSShotsSpec)
+
+void FFSShotsSpec::Define()
+{
+	BeforeEach([this]()
+	{
+		FFSContentRegistration::OnPostEngineInit();
+		World = UWorld::CreateWorld(EWorldType::Game, false);
+		Survey = World->SpawnActor<AFSSurveySubsystem>();
+		Station = World->SpawnActor<AFSSurveyStation>();
+	});
+	AfterEach([this]() { World->DestroyWorld(false); });
+
+	It("station", [this]()
+	{
+		const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
+		const std::optional<Domain::NodeId> First = Furnish(*Screen->MapState());
+		Screen->Map()->Refresh(1.f);
+		FSShots::Shoot(*this, Screen, TEXT("station"));
+		// A node selected, with its tile: the selection outline and ring.
+		if (First)
+		{
+			Screen->MapState()->SelectedNode = First;
+			Screen->MapState()->SelectedTile = Domain::Tile::At(2, 2);
+		}
+		FSShots::Shoot(*this, Screen, TEXT("station-selected"));
+	});
+
+	It("tablet", [this]()
+	{
+		// Furnished first: a screen reads the nodes when it opens, and again only every few seconds.
+		FFSMapState Probe(false);
+		Probe.Refresh(Station, 1.f);
+		Furnish(Probe);
+		const TSharedRef<SFSTabletScreen> Screen = SNew(SFSTabletScreen).WorldContext(Station);
+		FSShots::Shoot(*this, Screen, TEXT("tablet"));
+	});
+}
+
+#endif
