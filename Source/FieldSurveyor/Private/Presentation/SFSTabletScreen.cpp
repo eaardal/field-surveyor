@@ -6,6 +6,7 @@
 #include "Presentation/FSUiWidgets.h"
 #include "Presentation/SFSCrtOverlay.h"
 #include "Presentation/SFSMapPanels.h"
+#include "Presentation/SFSNodeTooltip.h"
 #include "Presentation/SFSSurveyMap.h"
 
 #include "Widgets/Layout/SBorder.h"
@@ -41,9 +42,17 @@ void SFSTabletScreen::Construct(const FArguments& InArgs)
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f)
 					[
-						SAssignNew(MapWidget, SFSSurveyMap)
-						.State(State)
-						.WorldContext(InArgs._Player ? static_cast<const UObject*>(InArgs._Player) : InArgs._WorldContext)
+						SNew(SOverlay)
+						+ SOverlay::Slot()
+						[
+							SAssignNew(MapWidget, SFSSurveyMap)
+							.State(State)
+							.WorldContext(InArgs._Player ? static_cast<const UObject*>(InArgs._Player) : InArgs._WorldContext)
+						]
+						+ SOverlay::Slot()
+						[
+							SNew(SFSNodeTooltip).State(State)
+						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(16.f, 0.f, 0.f, 0.f)
 					[

@@ -3,11 +3,14 @@
 #include "CoreMinimal.h"
 #include "Widgets/SLeafWidget.h"
 
+#include "Domain/Node.h"
+
 class FFSMapState;
 
 // The Survey Map: the world map under the 6 x 6 grid, charted tiles showing the game's map image
 // and uncharted ones a dark grid, node markers, the sweep arms, the Space Elevator, the stations
-// and the player. The wheel zooms, a drag pans, a click selects a marker or a tile.
+// and the player. The wheel zooms, a drag pans, a click selects a marker or a tile; a marker under
+// the cursor shows its tooltip (SFSNodeTooltip).
 class SFSSurveyMap : public SLeafWidget
 {
 public:
@@ -21,6 +24,8 @@ public:
 
 	// Selects the marker under the local point, else the tile under it.
 	void SelectAt(const FVector2D& Local, const FVector2D& Size);
+	// Marks the marker under the local point as hovered (its tooltip), or none.
+	void HoverAt(const FVector2D& Local, const FVector2D& Size);
 	// Reads the survey again (the map does this as it ticks).
 	void Refresh(float DeltaSeconds);
 
@@ -33,6 +38,7 @@ public:
 	virtual FReply OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
+	virtual void OnMouseLeave(const FPointerEvent& MouseEvent) override;
 
 	// A marker's size in pixels at the view's zoom.
 	static float MarkerSize(double Zoom);
@@ -42,6 +48,8 @@ private:
 	void PaintSweeps(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
 	void PaintMarkers(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
 	void PaintOrientation(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
+	// The shown marker nearest the local point, within reach of it.
+	const FieldSurveyor::Domain::Node* NodeAt(const FVector2D& Local, const FVector2D& Size) const;
 
 	TSharedPtr<FFSMapState> State;
 	TWeakObjectPtr<const UObject> WorldContext;

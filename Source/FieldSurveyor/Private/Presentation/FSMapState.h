@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "Domain/ChartedTiles.h"
+#include "Domain/Extraction.h"
 #include "Domain/FlowsheetDescription.h"
 #include "Domain/MapFilter.h"
 #include "Domain/MapVisibility.h"
@@ -52,6 +53,9 @@ public:
 	// Whether the node's resource is one the print's Flowsheet takes from the world.
 	bool IsWantedByPrint(const FieldSurveyor::Domain::Node& Node) const;
 
+	// What each building that fits the node gets from it, for its tooltip.
+	std::vector<FieldSurveyor::Domain::ExtractionRow> ExtractionFor(const FieldSurveyor::Domain::Node& Node) const;
+
 	// Set by the player.
 	FFSMapView View;
 	FieldSurveyor::Domain::MapFilter Filter;
@@ -61,6 +65,9 @@ public:
 	std::optional<FieldSurveyor::Domain::SourceNodeId> SelectedSource;
 	// The Flowsheet of the print in the station's tray (set by the station's screen); empty for none.
 	FString PrintFlowsheet;
+	// The node marker under the cursor, and the cursor on the map widget (set by the map).
+	std::optional<FieldSurveyor::Domain::NodeId> HoveredNode;
+	FVector2D HoverAt = FVector2D::ZeroVector;
 
 	// Read from the survey.
 	std::optional<FieldSurveyor::Domain::SurveyGrid> Grid;
@@ -80,10 +87,14 @@ public:
 	double NowSeconds = 0.0;
 	// Described by Field Architect: the print's Flowsheet and every pinned one.
 	std::map<FieldSurveyor::Domain::FlowsheetId, FieldSurveyor::Domain::FlowsheetDescription> Flowsheets;
+	// Read from the game once: the buildings that take from nodes, and the purity multipliers.
+	std::vector<FieldSurveyor::Domain::Extractor> Extractors;
+	FieldSurveyor::Domain::PurityMultipliers Multipliers;
 
 private:
 	void DescribeFlowsheets(const UWorld* World);
 
+	mutable std::map<FieldSurveyor::Domain::ResourceId, bool> FluidResources;
 	bool bFieldArchitect = false;
 	double SinceDescribed = 0.0;
 	bool bShowSweeps = true;

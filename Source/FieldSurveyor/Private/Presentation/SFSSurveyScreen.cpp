@@ -13,6 +13,7 @@
 #include "Presentation/SFSFlowsheetPanel.h"
 #include "Presentation/SFSMapPanels.h"
 #include "Presentation/SFSPaymentDialog.h"
+#include "Presentation/SFSNodeTooltip.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Survey/FSStationRequests.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -107,9 +108,17 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f)
 					[
-						SAssignNew(MapWidget, SFSSurveyMap)
-						.State(State)
-						.WorldContext(WorldContext)
+						SNew(SOverlay)
+						+ SOverlay::Slot()
+						[
+							SAssignNew(MapWidget, SFSSurveyMap)
+							.State(State)
+							.WorldContext(WorldContext)
+						]
+						+ SOverlay::Slot()
+						[
+							SNew(SFSNodeTooltip).State(State)
+						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(16.f, 0.f, 0.f, 0.f)
 					[

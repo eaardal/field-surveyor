@@ -263,13 +263,12 @@ void SFSSurveyMap::PaintOrientation(const FGeometry& Geometry, FSlateWindowEleme
 	}
 }
 
-void SFSSurveyMap::SelectAt(const FVector2D& Local, const FVector2D& Size)
+const Domain::Node* SFSSurveyMap::NodeAt(const FVector2D& Local, const FVector2D& Size) const
 {
 	if (!State || !State->HasSurvey())
 	{
-		return;
+		return nullptr;
 	}
-	// The nearest marker within reach, else the tile.
 	const double Reach = MarkerSize(State->View.Zoom) / 2.0 + 3.0;
 	double Nearest = Reach * Reach;
 	const Domain::Node* Picked = nullptr;
@@ -287,9 +286,31 @@ void SFSSurveyMap::SelectAt(const FVector2D& Local, const FVector2D& Size)
 			Picked = &State->Nodes[Index];
 		}
 	}
+	return Picked;
+}
+
+void SFSSurveyMap::SelectAt(const FVector2D& Local, const FVector2D& Size)
+{
+	if (!State || !State->HasSurvey())
+	{
+		return;
+	}
+	// The nearest marker within reach, else the tile.
+	const Domain::Node* Picked = NodeAt(Local, Size);
 	const FVector2D MapPoint = Picked ? State->MapPointOf(Picked->Location) : State->View.ToMap(Local, Size);
 	State->SelectedNode = Picked ? std::optional<Domain::NodeId>(Picked->Id) : std::nullopt;
 	State->SelectedTile = State->Grid->TileAt(State->WorldPointOf(MapPoint));
+}
+
+void SFSSurveyMap::HoverAt(const FVector2D& Local, const FVector2D& Size)
+{
+	if (!State)
+	{
+		return;
+	}
+	const Domain::Node* Under = NodeAt(Local, Size);
+	State->HoveredNode = Under ? std::optional<Domain::NodeId>(Under->Id) : std::nullopt;
+	State->HoverAt = Local;
 }
 
 FReply SFSSurveyMap::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -306,18 +327,33 @@ FReply SFSSurveyMap::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoint
 
 FReply SFSSurveyMap::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
-	if (!HasMouseCapture() || !State)
+	if (!State)
 	{
 		return FReply::Unhandled();
 	}
 	const FVector2D Local = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
+	if (!HasMouseCapture())
+	{
+		HoverAt(Local, MyGeometry.GetLocalSize());
+		return FReply::Unhandled();
+	}
 	bDragging = bDragging || FVector2D::Distance(Local, PressedAt) > DragThreshold;
 	if (bDragging)
 	{
 		State->View.PanBy(Local - LastAt, MyGeometry.GetLocalSize());
+		State->HoveredNode.reset();
 	}
 	LastAt = Local;
 	return FReply::Handled();
+}
+
+void SFSSurveyMap::OnMouseLeave(const FPointerEvent& MouseEvent)
+{
+	SLeafWidget::OnMouseLeave(MouseEvent);
+	if (State)
+	{
+		State->HoveredNode.reset();
+	}
 }
 
 FReply SFSSurveyMap::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -342,5 +378,6 @@ FReply SFSSurveyMap::OnMouseWheel(const FGeometry& MyGeometry, const FPointerEve
 	}
 	State->View.ZoomAt(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()), MyGeometry.GetLocalSize(),
 	                   MouseEvent.GetWheelDelta() > 0.f ? 1.25 : 0.8);
+	HoverAt(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()), MyGeometry.GetLocalSize());
 	return FReply::Handled();
 }

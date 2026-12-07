@@ -182,6 +182,60 @@ void FFSWorldReaderSpec::Define()
 		TestTrue(TEXT("the default"), Bounds == FFSWorldReader::DefaultMapBounds);
 		TestTrue(TEXT("about 7.5 km across"), FMath::IsNearlyEqual(Bounds.Max.X - Bounds.Min.X, 750000.0, 1000.0));
 	});
+
+	It("reads what the miners, extractors and geothermal generator get on a Normal node", [this]()
+	{
+		const std::vector<Domain::Extractor> Extractors = FFSWorldReader::Extractors();
+		auto Find = [&Extractors](Domain::ExtractorFits Fits, size_t Nth) -> const Domain::Extractor*
+		{
+			size_t Seen = 0;
+			for (const Domain::Extractor& Each : Extractors)
+			{
+				if (Each.Fits == Fits && Seen++ == Nth)
+				{
+					return &Each;
+				}
+			}
+			return nullptr;
+		};
+		for (const Domain::Extractor& Each : Extractors)
+		{
+			AddInfo(FString::Printf(TEXT("%s: %.1f-%.1f"), UTF8_TO_TCHAR(Each.Name.c_str()), Each.NormalLow, Each.NormalHigh));
+		}
+		const Domain::Extractor* Mk1 = Find(Domain::ExtractorFits::SolidNode, 0);
+		const Domain::Extractor* Mk3 = Find(Domain::ExtractorFits::SolidNode, 2);
+		const Domain::Extractor* Oil = Find(Domain::ExtractorFits::FluidNode, 0);
+		const Domain::Extractor* Well = Find(Domain::ExtractorFits::WellSatellite, 0);
+		const Domain::Extractor* Geothermal = Find(Domain::ExtractorFits::Geyser, 0);
+		if (TestNotNull(TEXT("Miner Mk.1"), Mk1))
+		{
+			TestEqual(TEXT("60 a minute"), Mk1->NormalLow, 60.0, 0.01);
+		}
+		if (TestNotNull(TEXT("Miner Mk.3"), Mk3))
+		{
+			TestEqual(TEXT("240 a minute"), Mk3->NormalLow, 240.0, 0.01);
+		}
+		if (TestNotNull(TEXT("Oil Extractor"), Oil))
+		{
+			TestEqual(TEXT("120 m3 a minute"), Oil->NormalLow, 120.0, 0.01);
+		}
+		if (TestNotNull(TEXT("Resource Well Extractor"), Well))
+		{
+			TestEqual(TEXT("60 m3 a minute"), Well->NormalLow, 60.0, 0.01);
+		}
+		if (TestNotNull(TEXT("Geothermal Generator"), Geothermal))
+		{
+			TestFalse(TEXT("not overclockable"), Geothermal->Overclockable);
+			TestTrue(TEXT("a range"), Geothermal->NormalHigh > Geothermal->NormalLow);
+		}
+		const Domain::PurityMultipliers Multipliers = FFSWorldReader::PurityMultipliers();
+		TestEqual(TEXT("pure doubles"), Multipliers.Pure, 2.0, 0.01);
+		TestEqual(TEXT("impure halves"), Multipliers.Impure, 0.5, 0.01);
+		TestTrue(TEXT("crude oil is a fluid"),
+		         FFSWorldReader::IsFluid(Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/CrudeOil/Desc_LiquidOil.Desc_LiquidOil_C"}));
+		TestFalse(TEXT("iron ore is not"),
+		          FFSWorldReader::IsFluid(Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"}));
+	});
 }
 
 #endif

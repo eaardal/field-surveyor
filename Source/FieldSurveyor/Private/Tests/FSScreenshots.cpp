@@ -182,6 +182,20 @@ void FFSShotsSpec::Define()
 			Screen->MapState()->SelectedTile = Domain::Tile::At(2, 2);
 		}
 		FSShots::Shoot(*this, Screen, TEXT("station-selected"));
+
+		// The cursor over the pure iron node: its tooltip. The map widget spans the screen but
+		// the side panels; Shoot lays it out at 1920 x 1080, so ask the map where the node is.
+		if (First)
+		{
+			const FVector2D MapSize = Screen->Map()->GetCachedGeometry().GetLocalSize();
+			const Domain::Node* Node = Screen->MapState()->FindNode(*First);
+			if (Node && MapSize.X > 0.0)
+			{
+				const FVector2D At = Screen->MapState()->View.ToLocal(Screen->MapState()->MapPointOf(Node->Location), MapSize);
+				Screen->Map()->HoverAt(At, MapSize);
+				FSShots::Shoot(*this, Screen, TEXT("station-tooltip"));
+			}
+		}
 	});
 
 	It("payment", [this]()

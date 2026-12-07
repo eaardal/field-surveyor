@@ -118,6 +118,17 @@ void FFSSurveyMapSpec::Define()
 			TestTrue(TEXT("its tile"), State->SelectedTile.has_value() && *State->SelectedTile == Tile);
 			TestEqual(TEXT("counted"), State->Counts[MappedIron].Total(), 1);
 
+			// The cursor over it shows its tooltip, with what a miner gets from it.
+			Screen->Map()->HoverAt(Local + FVector2D(2.0, -2.0), MapWidget);
+			TestTrue(TEXT("hovered"), State->HoveredNode == State->SelectedNode);
+			if (const Domain::Node* Hovered = State->HoveredNode ? State->FindNode(*State->HoveredNode) : nullptr)
+			{
+				const std::vector<Domain::ExtractionRow> Rows = State->ExtractionFor(*Hovered);
+				TestEqual(TEXT("three miners"), static_cast<int32>(Rows.size()), 3);
+			}
+			Screen->Map()->HoverAt(Local + FVector2D(60.0, 60.0), MapWidget);
+			TestFalse(TEXT("nothing under the cursor"), State->HoveredNode.has_value());
+
 			// Nor once the filter hides it.
 			State->Filter.Hidden = {MappedIron};
 			Screen->Map()->SelectAt(Local, MapWidget);

@@ -1,5 +1,7 @@
 #include "Presentation/FSMapState.h"
 
+#include "Infrastructure/FSWorldReader.h"
+
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -32,6 +34,11 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 
 	SinceSlowRead += DeltaSeconds;
 	SinceDescribed += DeltaSeconds;
+	if (!bRead)
+	{
+		Extractors = FFSWorldReader::Extractors();
+		Multipliers = FFSWorldReader::PurityMultipliers();
+	}
 	if (!bRead || SinceSlowRead >= SlowReadSeconds)
 	{
 		bRead = true;
@@ -174,4 +181,14 @@ bool FFSMapState::Shows(size_t NodeIndex) const
 {
 	return NodeIndex < Nodes.size() && NodeIndex < Visibility.size() && Visibility[NodeIndex].IsVisible()
 		&& Filter.Shows(Nodes[NodeIndex], IsPinned(Nodes[NodeIndex]));
+}
+
+std::vector<Domain::ExtractionRow> FFSMapState::ExtractionFor(const Domain::Node& Node) const
+{
+	auto Known = FluidResources.find(Node.Resource);
+	if (Known == FluidResources.end())
+	{
+		Known = FluidResources.emplace(Node.Resource, FFSWorldReader::IsFluid(Node.Resource)).first;
+	}
+	return Domain::ExtractionTable(Node, Known->second, Extractors, Multipliers);
 }

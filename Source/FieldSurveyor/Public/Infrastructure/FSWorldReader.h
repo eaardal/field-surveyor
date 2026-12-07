@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Resources/FGResourceNode.h"
 
+#include "Domain/Extraction.h"
 #include "Domain/Ids.h"
 #include "Domain/Node.h"
 #include "Domain/Purity.h"
@@ -54,6 +55,15 @@ public:
 
 	// Whether an extractor (or a well's pressurizer) stands on the node.
 	static bool IsClaimed(const AFGResourceNodeBase* Node);
+
+	// The buildings that take from nodes, read from the game's class defaults: the miners, the
+	// oil extractor, the Resource Well Extractor and the geothermal generator, in that order. One
+	// the game cannot say a rate for is left out.
+	static std::vector<FieldSurveyor::Domain::Extractor> Extractors();
+	// What purity multiplies rates by: the game's resource settings, or its usual values.
+	static FieldSurveyor::Domain::PurityMultipliers PurityMultipliers();
+	// Whether the resource is a liquid or a gas.
+	static bool IsFluid(const FieldSurveyor::Domain::ResourceId& Resource);
 
 private:
 	static TSubclassOf<UFGResourceDescriptor> ResourceOf(const AFGResourceNodeBase* Node);

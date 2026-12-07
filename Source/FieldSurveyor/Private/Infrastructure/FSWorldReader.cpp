@@ -1,6 +1,9 @@
 #include "Infrastructure/FSWorldReader.h"
 
+#include "Buildables/FGBuildableGeneratorGeoThermal.h"
+#include "Buildables/FGBuildableResourceExtractor.h"
 #include "Buildables/FGBuildableSpaceElevator.h"
+#include "FGResourceSettings.h"
 #include "FGMapFunctionLibrary.h"
 #include "FGRecipe.h"
 #include "FGRecipeManager.h"
@@ -214,4 +217,91 @@ TSubclassOf<UFGResourceDescriptor> FFSWorldReader::ResourceOf(const AFGResourceN
 	// The fields, not GetResourceClass(): the editor's FactoryGame code is a stub. The override is
 	// the randomised-nodes game mode's.
 	return Node->mResourceClassOverride ? Node->mResourceClassOverride : Node->mResourceClass;
+}
+
+namespace
+{
+	struct FExtractorClass
+	{
+		const TCHAR* Path;
+		Domain::ExtractorFits Fits;
+	};
+
+	const FExtractorClass ExtractorClasses[] = {
+		{TEXT("/Game/FactoryGame/Buildable/Factory/MinerMK1/Build_MinerMk1.Build_MinerMk1_C"), Domain::ExtractorFits::SolidNode},
+		{TEXT("/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C"), Domain::ExtractorFits::SolidNode},
+		{TEXT("/Game/FactoryGame/Buildable/Factory/MinerMk3/Build_MinerMk3.Build_MinerMk3_C"), Domain::ExtractorFits::SolidNode},
+		{TEXT("/Game/FactoryGame/Buildable/Factory/OilPump/Build_OilPump.Build_OilPump_C"), Domain::ExtractorFits::FluidNode},
+		{TEXT("/Game/FactoryGame/Buildable/Factory/FrackingExtractor/Build_FrackingExtractor.Build_FrackingExtractor_C"),
+		 Domain::ExtractorFits::WellSatellite},
+	};
+	const TCHAR* const GeothermalClass =
+		TEXT("/Game/FactoryGame/Buildable/Factory/GeneratorGeoThermal/Build_GeneratorGeoThermal.Build_GeneratorGeoThermal_C");
+
+	// The game's fluids count in litres: a thousand to the cubic metre.
+	constexpr double LitresPerCubicMetre = 1000.0;
+
+	std::string BuildingName(const UClass* Buildable)
+	{
+		const FString Name = Buildable->GetDefaultObject<AFGBuildable>()->mDisplayName.ToString();
+		return FSText::ToStd(Name.IsEmpty() ? Buildable->GetName() : Name);
+	}
+}
+
+std::vector<Domain::Extractor> FFSWorldReader::Extractors()
+{
+	std::vector<Domain::Extractor> Found;
+	for (const FExtractorClass& Each : ExtractorClasses)
+	{
+		const UClass* Buildable = LoadClass<AFGBuildableResourceExtractor>(nullptr, Each.Path);
+		const AFGBuildableResourceExtractor* Cdo = Buildable ? Buildable->GetDefaultObject<AFGBuildableResourceExtractor>() : nullptr;
+		if (!Cdo || Cdo->GetDefaultExtractCycleTime() <= 0.f || Cdo->GetNumExtractedItemsPerCycle() <= 0)
+		{
+			continue;
+		}
+		const bool bFluid = Each.Fits != Domain::ExtractorFits::SolidNode;
+		const double PerMinute = Cdo->GetNumExtractedItemsPerCycle() * 60.0 / Cdo->GetDefaultExtractCycleTime()
+		                         / (bFluid ? LitresPerCubicMetre : 1.0);
+		Found.push_back(Domain::Extractor{.Name = BuildingName(Buildable), .NormalLow = PerMinute, .NormalHigh = PerMinute,
+		                                  .Fits = Each.Fits});
+	}
+	if (const UClass* Geothermal = LoadClass<AFGBuildableGeneratorGeoThermal>(nullptr, GeothermalClass))
+	{
+		const AFGBuildableGeneratorGeoThermal* Cdo = Geothermal->GetDefaultObject<AFGBuildableGeneratorGeoThermal>();
+		if (Cdo->mVariablePowerProductionFactor > 0.f || Cdo->mVariablePowerProductionConstant > 0.f)
+		{
+			Found.push_back(Domain::Extractor{
+				.Name = BuildingName(Geothermal),
+				.NormalLow = Cdo->mVariablePowerProductionConstant,
+				.NormalHigh = Cdo->mVariablePowerProductionConstant + Cdo->mVariablePowerProductionFactor,
+				.Fits = Domain::ExtractorFits::Geyser,
+				.Overclockable = false,
+			});
+		}
+	}
+	return Found;
+}
+
+Domain::PurityMultipliers FFSWorldReader::PurityMultipliers()
+{
+	const UFGResourceSettings* Settings = UFGResourceSettings::Get();
+	const TArray<float>* Multipliers = Settings ? &Settings->mPurityMultiplier : nullptr;
+	if (!Multipliers || Multipliers->Num() < 3 || (*Multipliers)[0] <= 0.f || (*Multipliers)[1] <= 0.f || (*Multipliers)[2] <= 0.f)
+	{
+		return Domain::PurityMultipliers{};
+	}
+	// RP_Inpure, RP_Normal, RP_Pure.
+	return Domain::PurityMultipliers{.Impure = (*Multipliers)[RP_Inpure], .Normal = (*Multipliers)[RP_Normal],
+	                                 .Pure = (*Multipliers)[RP_Pure]};
+}
+
+bool FFSWorldReader::IsFluid(const Domain::ResourceId& Resource)
+{
+	UClass* Class = ResourceClassOf(Resource);
+	if (!Class || !Class->IsChildOf(UFGItemDescriptor::StaticClass()))
+	{
+		return false;
+	}
+	const EResourceForm Form = UFGItemDescriptor::GetForm(TSubclassOf<UFGItemDescriptor>(Class));
+	return Form == EResourceForm::RF_LIQUID || Form == EResourceForm::RF_GAS;
 }
