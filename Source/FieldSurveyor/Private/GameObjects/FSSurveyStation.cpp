@@ -1,0 +1,374 @@
+#include "GameObjects/FSSurveyStation.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "FGInventoryComponent.h"
+#include "FGPowerConnectionComponent.h"
+#include "FieldSurveyor.h"
+#include "GameObjects/FSArt.h"
+#include "GameObjects/FSItems.h"
+#include "Hologram/FGBuildableHologram.h"
+#include "Infrastructure/FSStationCredit.h"
+#include "Net/UnrealNetwork.h"
+#include "Presentation/FSSurveyStationWidget.h"
+#include "Survey/FSSurveySubsystem.h"
+#include "TimerManager.h"
+
+#define LOCTEXT_NAMESPACE "FieldSurveyor"
+
+using namespace FieldSurveyor;
+
+namespace
+{
+	// Stand-ins from the engine's basic shapes (1 m cube, 1 m cylinder) until the art is made.
+	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
+	const TCHAR* const CylinderPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
+
+	// The cabinet, in cm: its screen faces -X, where the player stands; the power socket is at the
+	// back. Shapes are centred on their origin.
+	const FVector CabinetSize(80.0, 100.0, 180.0);
+	constexpr double ScreenHeight = 125.0;
+	constexpr double ScreenDiameter = 55.0;
+	constexpr double DishDiameter = 80.0;
+	const FVector PowerSocket(42.0, 0.0, 60.0);
+
+	constexpr float DishTurnsPerSecond = 1.f / static_cast<float>(Domain::Sweep::ArmTurnSeconds);
+	constexpr float DishFramesPerSecond = 30.f;
+}
+
+AFSSurveyStation::AFSSurveyStation()
+{
+	// An unscaled root, so the parts are placed in centimetres whatever the cabinet's scale.
+	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Static);
+	RootComponent = Root;
+
+	CabinetMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CabinetMesh"));
+	CabinetMesh->SetupAttachment(Root);
+	CabinetMesh->SetMobility(EComponentMobility::Static);
+
+	ScreenMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ScreenMesh"));
+	ScreenMesh->SetupAttachment(Root);
+	ScreenMesh->SetMobility(EComponentMobility::Static);
+
+	DishPivot = CreateDefaultSubobject<USceneComponent>(TEXT("DishPivot"));
+	DishPivot->SetupAttachment(Root);
+	DishPivot->SetMobility(EComponentMobility::Movable);
+	DishPivot->SetRelativeLocation(FVector(0.0, 0.0, CabinetSize.Z));
+
+	DishMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DishMesh"));
+	DishMesh->SetupAttachment(DishPivot);
+	DishMesh->SetMobility(EComponentMobility::Movable);
+
+	PowerConnection = CreateDefaultSubobject<UFGPowerConnectionComponent>(TEXT("PowerConnection"));
+	PowerConnection->SetupAttachment(Root);
+	PowerConnection->SetRelativeLocation(PowerSocket);
+
+	mDisplayName = LOCTEXT("SurveyStationName", "Survey Station");
+	mDescription = LOCTEXT("SurveyStationDescription",
+	                       "Sweeps the whole planet for resource nodes from the Space Elevator, and charts the map tile by tile.");
+	mHologramClass = AFGBuildableHologram::StaticClass();
+	mIsUseable = true;
+	mInteractWidgetSoftClass = UFSSurveyStationWidget::StaticClass();
+
+	// Power: a small draw at rest, a big one while the arm turns.
+	mPowerConsumption = SweepPowerMW;
+	mPowerConsumptionExponent = 1.f;
+	mMinimumProducingTime = 0.f;
+	mMinimumStoppedTime = 0.f;
+	mCanChangePotential = false;
+
+	if (!HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
+	{
+		const AFSSurveyStation* Defaults = GetDefault<AFSSurveyStation>();
+		CabinetMesh->SetStaticMesh(Defaults->CabinetMesh->GetStaticMesh());
+		CabinetMesh->SetRelativeTransform(Defaults->CabinetMesh->GetRelativeTransform());
+		ScreenMesh->SetStaticMesh(Defaults->ScreenMesh->GetStaticMesh());
+		ScreenMesh->SetRelativeTransform(Defaults->ScreenMesh->GetRelativeTransform());
+		DishMesh->SetStaticMesh(Defaults->DishMesh->GetStaticMesh());
+		DishMesh->SetRelativeTransform(Defaults->DishMesh->GetRelativeTransform());
+		mClearanceData = Defaults->mClearanceData;
+	}
+}
+
+void AFSSurveyStation::ConfigureDefaults()
+{
+	AFSSurveyStation* Defaults = GetMutableDefault<AFSSurveyStation>();
+	UStaticMesh* Cube = FSArt::Load<UStaticMesh>(CubePath);
+	UStaticMesh* Cylinder = FSArt::Load<UStaticMesh>(CylinderPath);
+	if (!Cube || !Cylinder)
+	{
+		UE_LOG(LogFieldSurveyor, Error, TEXT("Field Surveyor: the engine's basic shapes are missing"));
+		return;
+	}
+	// The shapes are centred on their origin: the cube is lifted onto the floor.
+	Defaults->CabinetMesh->SetStaticMesh(Cube);
+	Defaults->CabinetMesh->SetRelativeLocation(FVector(0.0, 0.0, CabinetSize.Z / 2.0));
+	Defaults->CabinetMesh->SetRelativeScale3D(CabinetSize / 100.0);
+
+	Defaults->ScreenMesh->SetStaticMesh(Cylinder);
+	Defaults->ScreenMesh->SetRelativeLocation(FVector(-CabinetSize.X / 2.0 - 2.0, 0.0, ScreenHeight));
+	Defaults->ScreenMesh->SetRelativeRotation(FRotator(90.0, 0.0, 0.0));
+	Defaults->ScreenMesh->SetRelativeScale3D(FVector(ScreenDiameter / 100.0, ScreenDiameter / 100.0, 0.04));
+
+	Defaults->DishMesh->SetStaticMesh(Cylinder);
+	Defaults->DishMesh->SetRelativeLocation(FVector(0.0, 0.0, 30.0));
+	Defaults->DishMesh->SetRelativeRotation(FRotator(30.0, 0.0, 0.0));
+	Defaults->DishMesh->SetRelativeScale3D(FVector(DishDiameter / 100.0, DishDiameter / 100.0, 0.06));
+
+	FFGClearanceData Clearance;
+	Clearance.ClearanceBox = FBox(FVector(-CabinetSize.X / 2.0 - 5.0, -CabinetSize.Y / 2.0, 0.0),
+	                              FVector(CabinetSize.X / 2.0, CabinetSize.Y / 2.0, CabinetSize.Z + 60.0));
+	Defaults->mClearanceData = {Clearance};
+}
+
+void AFSSurveyStation::BeginPlay()
+{
+	Super::BeginPlay();
+	// The factory hooks its power info up to its power connection; done again here in case the
+	// game only does that for connections it made itself.
+	if (PowerConnection && GetPowerInfo())
+	{
+		PowerConnection->SetPowerInfo(GetPowerInfo());
+	}
+	StartDish();
+}
+
+void AFSSurveyStation::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(DishTimer);
+	}
+	Super::EndPlay(Reason);
+}
+
+void AFSSurveyStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AFSSurveyStation, mCoupons);
+	DOREPLIFETIME(AFSSurveyStation, mBlueSlugs);
+	DOREPLIFETIME(AFSSurveyStation, mPowerShards);
+	DOREPLIFETIME(AFSSurveyStation, mYellowSlugs);
+	DOREPLIFETIME(AFSSurveyStation, mPurpleSlugs);
+	DOREPLIFETIME(AFSSurveyStation, mLastSweepStart);
+}
+
+Domain::PowerSlotContents AFSSurveyStation::PowerItems() const
+{
+	return Domain::PowerSlotContents{.BlueSlugs = mBlueSlugs, .PowerShards = mPowerShards, .YellowSlugs = mYellowSlugs,
+	                                 .PurpleSlugs = mPurpleSlugs};
+}
+
+int32 AFSSurveyStation::Count(Domain::PowerItem Item) const
+{
+	return PowerItems().CountOf(Item);
+}
+
+int32& AFSSurveyStation::CountRef(Domain::PowerItem Item)
+{
+	switch (Item)
+	{
+	case Domain::PowerItem::PowerShard: return mPowerShards;
+	case Domain::PowerItem::YellowSlug: return mYellowSlugs;
+	case Domain::PowerItem::PurpleSlug: return mPurpleSlugs;
+	case Domain::PowerItem::BlueSlug:
+	default: return mBlueSlugs;
+	}
+}
+
+void AFSSurveyStation::AddCoupons(int32 Count)
+{
+	FlushNetDormancy();
+	mCoupons = FMath::Max(0, mCoupons + Count);
+	Changed();
+}
+
+void AFSSurveyStation::AddPowerItems(Domain::PowerItem Item, int32 Count)
+{
+	FlushNetDormancy();
+	int32& Held = CountRef(Item);
+	Held = FMath::Max(0, Held + Count);
+	Changed();
+}
+
+int32 AFSSurveyStation::InsertFrom(UFGInventoryComponent* Inventory)
+{
+	if (!Inventory || !HasAuthority())
+	{
+		return 0;
+	}
+	int32 Moved = 0;
+	if (UClass* Coupon = FSItems::Coupon())
+	{
+		const int32 Count = Inventory->GetNumItems(Coupon);
+		if (Count > 0)
+		{
+			Inventory->Remove(Coupon, Count);
+			AddCoupons(Count);
+			Moved += Count;
+		}
+	}
+	for (const Domain::PowerItem Item : FSItems::AllPowerItems)
+	{
+		UClass* Class = FSItems::PowerItem(Item);
+		const int32 Count = Class ? Inventory->GetNumItems(Class) : 0;
+		if (Count > 0)
+		{
+			Inventory->Remove(Class, Count);
+			AddPowerItems(Item, Count);
+			Moved += Count;
+		}
+	}
+	return Moved;
+}
+
+int32 AFSSurveyStation::TakeBackTo(UFGInventoryComponent* Inventory)
+{
+	if (!Inventory || !HasAuthority())
+	{
+		return 0;
+	}
+	int32 Moved = 0;
+	if (UClass* Coupon = FSItems::Coupon(); Coupon && mCoupons > 0)
+	{
+		const int32 Added = Inventory->AddStack(FInventoryStack(mCoupons, Coupon), true);
+		AddCoupons(-Added);
+		Moved += Added;
+	}
+	for (const Domain::PowerItem Item : FSItems::AllPowerItems)
+	{
+		UClass* Class = FSItems::PowerItem(Item);
+		const int32 Held = Count(Item);
+		if (Class && Held > 0)
+		{
+			const int32 Added = Inventory->AddStack(FInventoryStack(Held, Class), true);
+			AddPowerItems(Item, -Added);
+			Moved += Added;
+		}
+	}
+	return Moved;
+}
+
+Application::SweepConditions AFSSurveyStation::SweepConditions() const
+{
+	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	return Application::SweepConditions{
+		.Uplink = Survey ? Survey->Uplink() : std::nullopt,
+		.HasPower = HasPower(),
+		.LastSweepStartSeconds = mLastSweepStart >= 0.0 ? std::optional<double>(mLastSweepStart) : std::nullopt,
+	};
+}
+
+Application::SweepOutcome AFSSurveyStation::Sweep(const Domain::ResourceSet& Chosen)
+{
+	AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	if (!Survey || !HasAuthority())
+	{
+		return {Application::SweepResult::NoUplink};
+	}
+	FFSStationCredit Credit(*this);
+	Application::SweepOutcome Outcome = Survey->StartSweep(Chosen, SweepConditions(), Credit);
+	if (Outcome.Started)
+	{
+		FlushNetDormancy();
+		mLastSweepStart = Outcome.Started->StartSeconds;
+		Changed();
+		StartDish();
+	}
+	return Outcome;
+}
+
+Application::ChartResult AFSSurveyStation::Chart(Domain::Tile Tile)
+{
+	AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	if (!Survey || !HasAuthority())
+	{
+		return Application::ChartResult::NotEnoughCoupons;
+	}
+	FFSStationCredit Credit(*this);
+	return Survey->ChartTile(Tile, Credit);
+}
+
+bool AFSSurveyStation::IsSweeping() const
+{
+	return mLastSweepStart >= 0.0 && NowSeconds() < mLastSweepStart + Domain::Sweep::ArmTurnSeconds;
+}
+
+double AFSSurveyStation::NowSeconds() const
+{
+	if (const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this))
+	{
+		return Survey->NowSeconds();
+	}
+	return GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+}
+
+TArray<FItemAmount> AFSSurveyStation::HeldCredit() const
+{
+	TArray<FItemAmount> Held;
+	if (mCoupons > 0 && FSItems::Coupon())
+	{
+		Held.Add(FItemAmount(FSItems::Coupon(), mCoupons));
+	}
+	for (const Domain::PowerItem Item : FSItems::AllPowerItems)
+	{
+		if (Count(Item) > 0 && FSItems::PowerItem(Item))
+		{
+			Held.Add(FItemAmount(FSItems::PowerItem(Item), Count(Item)));
+		}
+	}
+	return Held;
+}
+
+void AFSSurveyStation::GetDismantleRefund_Implementation(TArray<FInventoryStack>& out_refund, bool noBuildCostEnabled) const
+{
+	Super::GetDismantleRefund_Implementation(out_refund, noBuildCostEnabled);
+	// The credit goes back to the player with the building.
+	for (const FItemAmount& Credit : HeldCredit())
+	{
+		out_refund.Add(FInventoryStack(Credit.Amount, Credit.ItemClass));
+	}
+}
+
+void AFSSurveyStation::Changed()
+{
+	if (HasAuthority())
+	{
+		ForceNetUpdate();
+	}
+	OnChanged.Broadcast();
+}
+
+void AFSSurveyStation::OnRep_Slots()
+{
+	OnChanged.Broadcast();
+}
+
+void AFSSurveyStation::OnRep_LastSweep()
+{
+	StartDish();
+	OnChanged.Broadcast();
+}
+
+void AFSSurveyStation::StartDish()
+{
+	if (GetWorld() && IsSweeping() && GetNetMode() != NM_DedicatedServer)
+	{
+		GetWorld()->GetTimerManager().SetTimer(DishTimer, this, &AFSSurveyStation::TurnDish, 1.f / DishFramesPerSecond, true);
+	}
+}
+
+void AFSSurveyStation::TurnDish()
+{
+	if (!IsSweeping())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(DishTimer);
+		DishPivot->SetRelativeRotation(FRotator::ZeroRotator);
+		return;
+	}
+	const double Turned = (NowSeconds() - mLastSweepStart) * DishTurnsPerSecond;
+	DishPivot->SetRelativeRotation(FRotator(0.0, 360.0 * Turned, 0.0));
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -1,6 +1,8 @@
 #include "Survey/FSSurveyRemote.h"
 
+#include "FGCharacterPlayer.h"
 #include "FGPlayerController.h"
+#include "GameObjects/FSSurveyStation.h"
 #include "Infrastructure/FSText.h"
 #include "Net/UnrealNetwork.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -29,6 +31,47 @@ void UFSSurveyRemote::ServerUnpin_Implementation(const FString& Node)
 	if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this))
 	{
 		(void)Survey->Unpin(Domain::NodeId{FSText::ToStd(Node)});
+	}
+}
+
+void UFSSurveyRemote::ServerInsertCredit_Implementation(AFSSurveyStation* Station)
+{
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
+	if (Station && Player)
+	{
+		Station->InsertFrom(Player->GetInventory());
+	}
+}
+
+void UFSSurveyRemote::ServerTakeBackCredit_Implementation(AFSSurveyStation* Station)
+{
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
+	if (Station && Player)
+	{
+		Station->TakeBackTo(Player->GetInventory());
+	}
+}
+
+void UFSSurveyRemote::ServerSweep_Implementation(AFSSurveyStation* Station, const TArray<FString>& Resources)
+{
+	if (!Station)
+	{
+		return;
+	}
+	Domain::ResourceSet Chosen;
+	for (const FString& Resource : Resources)
+	{
+		Chosen.insert(Domain::ResourceId{FSText::ToStd(Resource)});
+	}
+	(void)Station->Sweep(Chosen);
+}
+
+void UFSSurveyRemote::ServerChart_Implementation(AFSSurveyStation* Station, int32 Tile)
+{
+	const std::optional<Domain::Tile> Chosen = Domain::Tile::FromIndex(Tile);
+	if (Station && Chosen)
+	{
+		(void)Station->Chart(*Chosen);
 	}
 }
 

@@ -1,5 +1,8 @@
 #include "FieldSurveyor.h"
 
+#include "Engine/World.h"
+#include "GameObjects/FSContentRegistration.h"
+#include "Misc/CoreDelegates.h"
 #include "Replication/FGReplicationGraph.h"
 #include "Survey/FSSurveySubsystem.h"
 
@@ -11,10 +14,30 @@ void FFieldSurveyorModule::StartupModule()
 	// The survey is the same for every player, wherever they are.
 	UFGReplicationGraph::RegisterCustomClassRepPolicy(TSoftClassPtr<AActor>(AFSSurveySubsystem::StaticClass()),
 	                                                  EClassRepPolicy::CRP_RelevantAllConnections);
+	FCoreDelegates::OnPostEngineInit.AddStatic(&FFSContentRegistration::OnPostEngineInit);
+	WorldInitializedHandle =
+		FWorldDelegates::OnPostWorldInitialization.AddRaw(this, &FFieldSurveyorModule::OnWorldInitialized);
 }
 
 void FFieldSurveyorModule::ShutdownModule()
 {
+	FWorldDelegates::OnPostWorldInitialization.Remove(WorldInitializedHandle);
+}
+
+void FFieldSurveyorModule::OnWorldInitialized(UWorld* World, const UWorld::InitializationValues Values)
+{
+	if (!World || !World->IsGameWorld())
+	{
+		return;
+	}
+	// The schematic manager exists from BeginPlay on.
+	World->OnWorldBeginPlay.AddLambda([WeakWorld = TWeakObjectPtr<UWorld>(World)]()
+	{
+		if (UWorld* Loaded = WeakWorld.Get())
+		{
+			FFSContentRegistration::GrantIfAlreadyResearched(Loaded);
+		}
+	});
 }
 
 IMPLEMENT_MODULE(FFieldSurveyorModule, FieldSurveyor)

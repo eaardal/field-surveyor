@@ -4,6 +4,8 @@
 #include "FGRemoteCallObject.h"
 #include "FSSurveyRemote.generated.h"
 
+class AFSSurveyStation;
+
 // A player's line to the server about the survey: the game makes one per player, and its calls
 // travel on the player's own connection. Only the server changes the survey, so a client's
 // screens ask through this.
@@ -20,6 +22,17 @@ public:
 	void ServerPin(const FString& Node, const FString& Flowsheet, const FString& SourceNode);
 	UFUNCTION(Server, Reliable)
 	void ServerUnpin(const FString& Node);
+
+	// The station's slots: the player's coupons, slugs and shards in, or all of it back.
+	UFUNCTION(Server, Reliable)
+	void ServerInsertCredit(AFSSurveyStation* Station);
+	UFUNCTION(Server, Reliable)
+	void ServerTakeBackCredit(AFSSurveyStation* Station);
+	// Resource ids (descriptor class paths).
+	UFUNCTION(Server, Reliable)
+	void ServerSweep(AFSSurveyStation* Station, const TArray<FString>& Resources);
+	UFUNCTION(Server, Reliable)
+	void ServerChart(AFSSurveyStation* Station, int32 Tile);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
