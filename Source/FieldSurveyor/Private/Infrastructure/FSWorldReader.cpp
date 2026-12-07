@@ -1,0 +1,217 @@
+#include "Infrastructure/FSWorldReader.h"
+
+#include "Buildables/FGBuildableSpaceElevator.h"
+#include "FGMapFunctionLibrary.h"
+#include "FGRecipe.h"
+#include "FGRecipeManager.h"
+#include "FGResourceNodeGeyser.h"
+#include "FGUnlockSubsystem.h"
+#include "Infrastructure/FSText.h"
+#include "Resources/FGResourceDeposit.h"
+#include "Resources/FGResourceDescriptor.h"
+#include "Resources/FGResourceDescriptorGeyser.h"
+#include "Resources/FGResourceNodeFrackingCore.h"
+#include "Resources/FGResourceNodeFrackingSatellite.h"
+
+#include "Domain/Scannable.h"
+
+#include "EngineUtils.h"
+
+#include <algorithm>
+#include <map>
+
+using namespace FieldSurveyor;
+
+namespace
+{
+	// Once the player can build these, wells and geysers are worth finding.
+	const TCHAR* const PressurizerRecipe = TEXT("/Game/FactoryGame/Recipes/Buildings/Recipe_FrackingSmasher.Recipe_FrackingSmasher_C");
+	const TCHAR* const GeothermalRecipe = TEXT("/Game/FactoryGame/Recipes/Buildings/Recipe_GeneratorGeoThermal.Recipe_GeneratorGeoThermal_C");
+
+	bool CanBuild(AFGRecipeManager* Recipes, const TCHAR* Path)
+	{
+		UClass* Recipe = Recipes ? LoadClass<UFGRecipe>(nullptr, Path) : nullptr;
+		return Recipe && Recipes->IsRecipeAvailable(Recipe);
+	}
+}
+
+// The world map as community map tools have measured it for 1.0: about 7.5 km each way.
+const Domain::WorldBounds FFSWorldReader::DefaultMapBounds{
+	.Min = {-324698.832031, -375000.0},
+	.Max = {425301.832031, 375000.0},
+};
+
+std::vector<Domain::Node> FFSWorldReader::Nodes(const UWorld* World)
+{
+	std::vector<Domain::Node> Nodes;
+	if (!World)
+	{
+		return Nodes;
+	}
+	// Wells by their core, so satellites can join them whatever the order.
+	std::map<const AFGResourceNodeFrackingCore*, size_t> Wells;
+	TArray<const AFGResourceNodeFrackingSatellite*> Satellites;
+
+	for (TActorIterator<AFGResourceNodeBase> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		const AFGResourceNodeBase* Base = *It;
+		const TSubclassOf<UFGResourceDescriptor> Resource = ResourceOf(Base);
+		if (!Resource || Base->IsA<AFGResourceDeposit>() || Base->GetResourceNodeType() == EResourceNodeType::Deposit)
+		{
+			continue;
+		}
+		if (const AFGResourceNodeFrackingSatellite* Satellite = Cast<AFGResourceNodeFrackingSatellite>(Base))
+		{
+			Satellites.Add(Satellite);
+			continue;
+		}
+
+		Domain::Node Node{.Id = IdOf(Base), .Resource = IdOf(Resource), .Location = PointOf(Base->GetActorLocation()),
+		                  .Claimed = IsClaimed(Base)};
+		if (const AFGResourceNodeFrackingCore* Core = Cast<AFGResourceNodeFrackingCore>(Base))
+		{
+			Node.Kind = Domain::NodeKind::ResourceWell;
+			Wells.emplace(Core, Nodes.size());
+		}
+		else
+		{
+			const bool bGeyser = Base->IsA<AFGResourceNodeGeyser>() || Resource->IsChildOf(UFGResourceDescriptorGeyser::StaticClass())
+				|| Base->GetResourceNodeType() == EResourceNodeType::Geyser;
+			Node.Kind = bGeyser ? Domain::NodeKind::Geyser : Domain::NodeKind::ResourceNode;
+			if (const AFGResourceNode* Plain = Cast<AFGResourceNode>(Base))
+			{
+				Node.Purity = PurityOf(Plain->GetResourcePurity());
+			}
+		}
+		Nodes.push_back(std::move(Node));
+	}
+
+	for (const AFGResourceNodeFrackingSatellite* Satellite : Satellites)
+	{
+		const AFGResourceNodeFrackingCore* Core = const_cast<AFGResourceNodeFrackingSatellite*>(Satellite)->GetCore().Get();
+		const auto Well = Wells.find(Core);
+		if (Well == Wells.end())
+		{
+			continue;
+		}
+		Nodes[Well->second].Satellites.push_back(Domain::WellSatellite{
+			.Id = IdOf(Satellite),
+			.Purity = PurityOf(Satellite->GetResourcePurity()),
+			.Location = PointOf(Satellite->GetActorLocation()),
+			.Claimed = IsClaimed(Satellite),
+		});
+	}
+
+	for (Domain::Node& Node : Nodes)
+	{
+		std::ranges::sort(Node.Satellites, {}, &Domain::WellSatellite::Id);
+	}
+	std::ranges::sort(Nodes, {}, &Domain::Node::Id);
+	return Nodes;
+}
+
+std::optional<Domain::WorldPoint> FFSWorldReader::Uplink(const UWorld* World)
+{
+	if (!World)
+	{
+		return std::nullopt;
+	}
+	for (TActorIterator<AFGBuildableSpaceElevator> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			return PointOf(It->GetActorLocation());
+		}
+	}
+	return std::nullopt;
+}
+
+Domain::WorldBounds FFSWorldReader::MapBounds(UWorld* World)
+{
+	FVector2D Min(ForceInitToZero);
+	FVector2D Max(ForceInitToZero);
+	if (World)
+	{
+		UFGMapFunctionLibrary::GetWorldBounds(World, Min, Max);
+	}
+	if (Max.X > Min.X && Max.Y > Min.Y)
+	{
+		return Domain::WorldBounds{.Min = {Min.X, Min.Y}, .Max = {Max.X, Max.Y}};
+	}
+	return DefaultMapBounds;
+}
+
+Domain::ResourceSet FFSWorldReader::Scannable(UWorld* World, const std::vector<Domain::Node>& Nodes)
+{
+	Domain::ResourceSet ScannerList;
+	if (AFGUnlockSubsystem* Unlocks = World ? AFGUnlockSubsystem::Get(World) : nullptr)
+	{
+		for (const FScannableResourcePair& Pair : Unlocks->GetScannableResourcePairs())
+		{
+			if (Pair.ResourceDescriptor)
+			{
+				ScannerList.insert(IdOf(Pair.ResourceDescriptor));
+			}
+		}
+	}
+	AFGRecipeManager* Recipes = World ? AFGRecipeManager::Get(World) : nullptr;
+	return Domain::ScannableResources(ScannerList, Nodes, CanBuild(Recipes, PressurizerRecipe), CanBuild(Recipes, GeothermalRecipe));
+}
+
+Domain::ResourceId FFSWorldReader::IdOf(const UClass* Resource)
+{
+	return Domain::ResourceId{Resource ? FSText::ToStd(Resource->GetPathName()) : std::string()};
+}
+
+UClass* FFSWorldReader::ResourceClassOf(const Domain::ResourceId& Id)
+{
+	if (Id.IsEmpty())
+	{
+		return nullptr;
+	}
+	const FString Path = FSText::From(Id.Value());
+	if (UClass* Found = FindObject<UClass>(nullptr, *Path))
+	{
+		return Found;
+	}
+	return LoadClass<UObject>(nullptr, *Path);
+}
+
+Domain::NodeId FFSWorldReader::IdOf(const AActor* Node)
+{
+	return Domain::NodeId{Node ? FSText::ToStd(Node->GetPathName()) : std::string()};
+}
+
+Domain::Purity FFSWorldReader::PurityOf(EResourcePurity Purity)
+{
+	switch (Purity)
+	{
+	case RP_Inpure: return Domain::Purity::Impure;
+	case RP_Pure: return Domain::Purity::Pure;
+	default: return Domain::Purity::Normal;
+	}
+}
+
+bool FFSWorldReader::IsClaimed(const AFGResourceNodeBase* Node)
+{
+	if (!Node)
+	{
+		return false;
+	}
+	if (const AFGResourceNodeFrackingCore* Core = Cast<AFGResourceNodeFrackingCore>(Node))
+	{
+		if (const_cast<AFGResourceNodeFrackingCore*>(Core)->GetActivator().IsValid())
+		{
+			return true;
+		}
+	}
+	// The field, not IsOccupied(): the editor's FactoryGame code is a stub.
+	return Node->mIsOccupied;
+}
+
+TSubclassOf<UFGResourceDescriptor> FFSWorldReader::ResourceOf(const AFGResourceNodeBase* Node)
+{
+	// The fields, not GetResourceClass(): the editor's FactoryGame code is a stub. The override is
+	// the randomised-nodes game mode's.
+	return Node->mResourceClassOverride ? Node->mResourceClassOverride : Node->mResourceClass;
+}

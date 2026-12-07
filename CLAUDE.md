@@ -27,6 +27,8 @@ link between the mods is that session's work: write it a spec instead.
   Fakes are hand-written, in `Tests/Fakes/`.
 - `Source/FieldSurveyor/` is the game module (from Alpakit's C++ template): game objects, game
   adapters and presentation, depending on FactoryGame, SML and FieldSurveyorCore.
+  `Infrastructure/FSWorldReader` reads the world: nodes, wells and geysers, the Space Elevator,
+  the map's bounds, and what the player can sweep for.
   `UFSGameWorldModule` is its root game world module (`bRootModule = true`), which SML finds and
   which holds the mod's subsystems.
 - This mod's starter project: `~/dev/git/satisfactorymodding/SML-Surveyor`, a
@@ -80,6 +82,9 @@ distrobox enter sfmod -- ~/UnrealEngineCSS/5.6.1-css-87/Engine/Binaries/Linux/Un
 distrobox enter sfmod -- Scripts/package-win64.sh
 ```
 
+`Scripts/run-specs.sh [Filter]` does the editor build and the spec run in one, and prints each
+spec's result (full log in `Saved/spec-run.log`).
+
 A spec run also logs many `LogClass: Error: ... is not initialized properly` lines and a few
 `RelativePath` errors. They come from the starter project and the engine, not from us.
 
@@ -125,6 +130,11 @@ script. Without it a build fails at once with `ConflictingInstance`.
   To name the call targets, map them back through the export table, and the import thunks
   (`# 0x...` comments) through the import table. A short Python script does it. Take
   conclusions from this, not code.
+- **The game's asset paths.** The starter project has only some of the game's assets (as
+  stubs). `python3 -I Scripts/list-game-assets.py | grep Name` lists every asset in the shipped
+  game's IoStore container, as `/Game/...` paths.
+- **Abstract node classes.** `AFGResourceNode` and the well classes are abstract: specs place the
+  game's Blueprints (`/Game/FactoryGame/Resource/BP_ResourceNode` and the others beside it).
 
 ## Rules for the core (Domain and Application)
 

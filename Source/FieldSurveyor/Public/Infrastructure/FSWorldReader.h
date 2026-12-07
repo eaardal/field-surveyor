@@ -1,0 +1,60 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Resources/FGResourceNode.h"
+
+#include "Domain/Ids.h"
+#include "Domain/Node.h"
+#include "Domain/Purity.h"
+#include "Domain/WorldPoint.h"
+
+#include <optional>
+#include <vector>
+
+class AFGResourceNodeBase;
+class UFGResourceDescriptor;
+
+// Reads what the Survey Map shows from the game world: the resource nodes, Resource Wells and
+// geysers; the Space Elevator the station links up to; the world map's bounds; and what the
+// player can sweep for. Resource nodes are placed in the map's persistent level, so they are all
+// there whatever the player is near.
+//
+// The fields are read directly where the editor's FactoryGame code is a stub (resource class,
+// claimed state): they are what the game itself reads.
+class FIELDSURVEYOR_API FFSWorldReader
+{
+public:
+	// Every node, well and geyser, in node id order. Deposits (the rocks one mines by hand) are
+	// left out, and so is a well's satellite without its well.
+	static std::vector<FieldSurveyor::Domain::Node> Nodes(const UWorld* World);
+
+	// Where the Space Elevator stands; empty while none does.
+	static std::optional<FieldSurveyor::Domain::WorldPoint> Uplink(const UWorld* World);
+
+	// The world map's bounds, as the game's map draws them; the 1.0 map's when the game cannot
+	// say (in the editor).
+	static FieldSurveyor::Domain::WorldBounds MapBounds(UWorld* World);
+	static const FieldSurveyor::Domain::WorldBounds DefaultMapBounds;
+
+	// What the player can sweep for (FieldSurveyor::Domain::ScannableResources): the Resource
+	// Scanner's list, Resource Wells once the pressurizer can be built, geysers once the
+	// Geothermal Generator can. Empty where the game cannot say (in the editor).
+	static FieldSurveyor::Domain::ResourceSet Scannable(UWorld* World,
+	                                                    const std::vector<FieldSurveyor::Domain::Node>& Nodes);
+
+	// A resource's id: its descriptor class's path.
+	static FieldSurveyor::Domain::ResourceId IdOf(const UClass* Resource);
+	// The descriptor class an id names, loading it if need be; null for an unknown id.
+	static UClass* ResourceClassOf(const FieldSurveyor::Domain::ResourceId& Id);
+	// A node's id: its actor's path name.
+	static FieldSurveyor::Domain::NodeId IdOf(const AActor* Node);
+
+	static FieldSurveyor::Domain::Purity PurityOf(EResourcePurity Purity);
+	static FieldSurveyor::Domain::WorldPoint PointOf(const FVector& Location) { return {Location.X, Location.Y}; }
+
+	// Whether an extractor (or a well's pressurizer) stands on the node.
+	static bool IsClaimed(const AFGResourceNodeBase* Node);
+
+private:
+	static TSubclassOf<UFGResourceDescriptor> ResourceOf(const AFGResourceNodeBase* Node);
+};

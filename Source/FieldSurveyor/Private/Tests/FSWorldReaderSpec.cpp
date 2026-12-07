@@ -1,0 +1,187 @@
+// Reading the world: nodes, wells and geysers with their resources, purities and claimed state;
+// the Space Elevator; the map's bounds.
+
+#include "Infrastructure/FSWorldReader.h"
+
+#include "Buildables/FGBuildableSpaceElevator.h"
+#include "Engine/World.h"
+#include "FGResourceNodeGeyser.h"
+#include "Misc/AutomationTest.h"
+#include "Resources/FGResourceDescriptor.h"
+#include "Resources/FGResourceNodeFrackingCore.h"
+#include "Resources/FGResourceNodeFrackingSatellite.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+using namespace FieldSurveyor;
+
+namespace
+{
+	const TCHAR* const IronPath = TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C");
+	const TCHAR* const WaterPath = TEXT("/Game/FactoryGame/Resource/RawResources/Water/Desc_Water.Desc_Water_C");
+	const TCHAR* const GeyserPath = TEXT("/Game/FactoryGame/Resource/RawResources/Geyser/Desc_Geyser.Desc_Geyser_C");
+	// The node classes are abstract: the game places these Blueprints of them.
+	const TCHAR* const NodeBlueprint = TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C");
+	const TCHAR* const GeyserBlueprint = TEXT("/Game/FactoryGame/Resource/BP_ResourceNodeGeyser.BP_ResourceNodeGeyser_C");
+	const TCHAR* const CoreBlueprint = TEXT("/Game/FactoryGame/Resource/BP_FrackingCore.BP_FrackingCore_C");
+	const TCHAR* const SatelliteBlueprint = TEXT("/Game/FactoryGame/Resource/BP_FrackingSatellite.BP_FrackingSatellite_C");
+}
+
+BEGIN_DEFINE_SPEC(FFSWorldReaderSpec, "FieldSurveyor.WorldReader",
+                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	UWorld* World = nullptr;
+	UClass* Iron = nullptr;
+	UClass* Water = nullptr;
+	UClass* Geyser = nullptr;
+
+	// Places a node of the Blueprint (a T), whose resource is Resource. Fails the spec when the
+	// starter project lacks the Blueprint.
+	template <typename T>
+	T* Place(const TCHAR* Blueprint, UClass* Resource, const FVector& At)
+	{
+		UClass* Class = LoadClass<T>(nullptr, Blueprint);
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		T* Node = Class ? World->SpawnActor<T>(Class, FTransform(At), Params) : nullptr;
+		if (!Node)
+		{
+			AddError(FString::Printf(TEXT("could not place %s"), Blueprint));
+			return nullptr;
+		}
+		Node->mResourceClass = Resource;
+		Node->mResourceClassOverride = nullptr;
+		Node->mIsOccupied = false;
+		return Node;
+	}
+END_DEFINE_SPEC(FFSWorldReaderSpec)
+
+void FFSWorldReaderSpec::Define()
+{
+	BeforeEach([this]()
+	{
+		World = UWorld::CreateWorld(EWorldType::Game, false);
+		Iron = LoadClass<UFGResourceDescriptor>(nullptr, IronPath);
+		Water = LoadClass<UFGResourceDescriptor>(nullptr, WaterPath);
+		Geyser = LoadClass<UFGResourceDescriptor>(nullptr, GeyserPath);
+		TestNotNull(TEXT("the starter project has the resources"), Iron);
+	});
+	AfterEach([this]() { World->DestroyWorld(false); });
+
+	It("reads a resource node's resource, purity, place and claimed state", [this]()
+	{
+		AFGResourceNode* Node = Place<AFGResourceNode>(NodeBlueprint, Iron, FVector(1000.0, -2000.0, 300.0));
+		if (!Node)
+		{
+			return;
+		}
+		Node->SetResourcePurity(RP_Pure);
+		Node->mIsOccupied = true;
+
+		const std::vector<Domain::Node> Nodes = FFSWorldReader::Nodes(World);
+		if (!TestEqual(TEXT("one node"), static_cast<int32>(Nodes.size()), 1))
+		{
+			return;
+		}
+		TestEqual(TEXT("id"), FString(UTF8_TO_TCHAR(Nodes[0].Id.Value().c_str())), Node->GetPathName());
+		TestEqual(TEXT("resource"), FString(UTF8_TO_TCHAR(Nodes[0].Resource.Value().c_str())), FString(Iron->GetPathName()));
+		TestTrue(TEXT("a resource node"), Nodes[0].Kind == Domain::NodeKind::ResourceNode);
+		TestTrue(TEXT("pure"), Nodes[0].Purity == Domain::Purity::Pure);
+		TestTrue(TEXT("map point from X and Y"), Nodes[0].Location == Domain::WorldPoint{1000.0, -2000.0});
+		TestTrue(TEXT("claimed"), Nodes[0].Claimed);
+		TestTrue(TEXT("the id finds the resource class again"), FFSWorldReader::ResourceClassOf(Nodes[0].Resource) == Iron);
+	});
+
+	It("uses the randomised-nodes override of a node's resource", [this]()
+	{
+		AFGResourceNode* Node = Place<AFGResourceNode>(NodeBlueprint, Iron, FVector::ZeroVector);
+		if (!Node)
+		{
+			return;
+		}
+		Node->mResourceClassOverride = Water;
+		const std::vector<Domain::Node> Nodes = FFSWorldReader::Nodes(World);
+		TestTrue(TEXT("water"), Nodes.size() == 1 && Nodes[0].Resource == FFSWorldReader::IdOf(Water));
+	});
+
+	It("leaves out nodes without a resource", [this]()
+	{
+		Place<AFGResourceNode>(NodeBlueprint, nullptr, FVector::ZeroVector);
+		TestEqual(TEXT("none"), static_cast<int32>(FFSWorldReader::Nodes(World).size()), 0);
+	});
+
+	It("reads a geyser", [this]()
+	{
+		Place<AFGResourceNodeGeyser>(GeyserBlueprint, Geyser, FVector::ZeroVector);
+		const std::vector<Domain::Node> Nodes = FFSWorldReader::Nodes(World);
+		TestTrue(TEXT("a geyser"), Nodes.size() == 1 && Nodes[0].Kind == Domain::NodeKind::Geyser);
+	});
+
+	It("reads a Resource Well as one node at its core, with its satellites", [this]()
+	{
+		AFGResourceNodeFrackingCore* Core = Place<AFGResourceNodeFrackingCore>(CoreBlueprint, Water, FVector(500.0, 500.0, 0.0));
+		AFGResourceNodeFrackingSatellite* Impure = Place<AFGResourceNodeFrackingSatellite>(SatelliteBlueprint, Water, FVector(400.0, 500.0, 0.0));
+		AFGResourceNodeFrackingSatellite* Pure = Place<AFGResourceNodeFrackingSatellite>(SatelliteBlueprint, Water, FVector(600.0, 500.0, 0.0));
+		if (!Core || !Impure || !Pure)
+		{
+			return;
+		}
+		Impure->SetResourcePurity(RP_Inpure);
+		Impure->mCore = Core;
+		Impure->mIsOccupied = true;
+		Pure->SetResourcePurity(RP_Pure);
+		Pure->mCore = Core;
+		// A satellite of no well is left out.
+		Place<AFGResourceNodeFrackingSatellite>(SatelliteBlueprint, Water, FVector(9000.0, 0.0, 0.0));
+
+		const std::vector<Domain::Node> Nodes = FFSWorldReader::Nodes(World);
+		if (!TestEqual(TEXT("one well"), static_cast<int32>(Nodes.size()), 1))
+		{
+			return;
+		}
+		const Domain::Node& Well = Nodes[0];
+		TestTrue(TEXT("a well"), Well.Kind == Domain::NodeKind::ResourceWell);
+		TestTrue(TEXT("at its core"), Well.Location == Domain::WorldPoint{500.0, 500.0});
+		TestFalse(TEXT("no pressurizer yet"), Well.Claimed);
+		if (!TestEqual(TEXT("two satellites"), static_cast<int32>(Well.Satellites.size()), 2))
+		{
+			return;
+		}
+		int32 Claimed = 0;
+		int32 PureCount = 0;
+		for (const Domain::WellSatellite& Satellite : Well.Satellites)
+		{
+			Claimed += Satellite.Claimed ? 1 : 0;
+			PureCount += Satellite.Purity == Domain::Purity::Pure ? 1 : 0;
+		}
+		TestEqual(TEXT("one satellite claimed"), Claimed, 1);
+		TestEqual(TEXT("one pure satellite"), PureCount, 1);
+	});
+
+	It("lists nodes in id order", [this]()
+	{
+		for (int32 Index = 0; Index < 5; ++Index)
+		{
+			Place<AFGResourceNode>(NodeBlueprint, Iron, FVector(Index * 100.0, 0.0, 0.0));
+		}
+		const std::vector<Domain::Node> Nodes = FFSWorldReader::Nodes(World);
+		TestTrue(TEXT("sorted"), std::is_sorted(Nodes.begin(), Nodes.end(),
+		                                        [](const Domain::Node& A, const Domain::Node& B) { return A.Id < B.Id; }));
+	});
+
+	It("finds the Space Elevator for the uplink", [this]()
+	{
+		TestFalse(TEXT("no uplink without one"), FFSWorldReader::Uplink(World).has_value());
+		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(-7000.0, 3000.0, 0.0)));
+		const std::optional<Domain::WorldPoint> Uplink = FFSWorldReader::Uplink(World);
+		TestTrue(TEXT("at the elevator"), Uplink == Domain::WorldPoint{-7000.0, 3000.0});
+	});
+
+	It("falls back to the 1.0 map's bounds where the game cannot say", [this]()
+	{
+		const Domain::WorldBounds Bounds = FFSWorldReader::MapBounds(World);
+		TestTrue(TEXT("the default"), Bounds == FFSWorldReader::DefaultMapBounds);
+		TestTrue(TEXT("about 7.5 km across"), FMath::IsNearlyEqual(Bounds.Max.X - Bounds.Min.X, 750000.0, 1000.0));
+	});
+}
+
+#endif
