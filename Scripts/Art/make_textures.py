@@ -2,7 +2,9 @@
 
     python3 -I Scripts/Art/make_textures.py OUT_DIR
 
-Writes T_FSAtlas_BC.png (albedo), T_FSAtlas_AOMasks.png, T_FSAtlas_MRE.png and T_FSAtlas_N.png.
+Writes T_FSAtlas_BC.png (albedo), T_FSAtlas_AOMasks.png, T_FSAtlas_MRE.png and T_FSAtlas_N.png; and
+the tablet screen's own T_FSTabletScreen_BC.png and T_FSTabletScreen_MRE.png, with the flat
+T_FSFlat_AOMasks.png and T_FSFlat_N.png beside them.
 Needs Pillow and numpy.
 
 The screens are drawn in the Survey Map's palette: a radar scope for the station, a corner of the
@@ -121,58 +123,86 @@ def scope():
 
 
 def tablet_screen():
-    """The tablet's screen: a corner of the Survey Map, in the same green. Charted tiles carry
-    contour lines, the rest a hatched grid; node markers (hollow for unclaimed, solid for claimed,
-    square for wells); the player's arrow in the middle; a header bar."""
-    w, h = 512 * SS, 384 * SS
+    """The tablet's screen as the game draws it live (AFSSurveyTablet), for the icon, the item on a
+    belt and the moment before the first picture: the Survey Map round the player, who stays in the
+    middle. A tile's corner crosses the view: the charted tile with contour lines and its name, the
+    rest a dim grid; node markers; the player's dot with the way they look, and YOU."""
+    w, h = (n * SS for n in A.TABLET_SCREEN)
     lines = Image.new("L", (w, h), 0)
     d = ImageDraw.Draw(lines)
     rng = np.random.default_rng(612)
-    top = 40 * SS
-    tile = (h - top) / 2.6
-    x0 = w / 2 - tile * 1.5
-    y0 = top + (h - top) / 2 - tile * 1.3
-    charted = {(0, 0), (1, 0), (1, 1), (2, 1), (0, 1)}
-    for i in range(3):
-        for j in range(3):
-            tx, ty = x0 + i * tile, y0 + j * tile
-            if (i, j) in charted:
-                # Contours: a few closed wobbly loops round a hill.
-                cx, cy = tx + tile * rng.uniform(0.3, 0.7), ty + tile * rng.uniform(0.3, 0.7)
-                for k in range(1, 5):
-                    rr = tile * 0.11 * k
-                    pts = []
-                    for step in range(40):
-                        a = step / 40 * 2 * math.pi
-                        wobble = 1.0 + 0.18 * math.sin(3 * a + k) + 0.1 * math.sin(5 * a + 2 * k)
-                        pts.append((cx + rr * wobble * math.cos(a), cy + rr * wobble * 0.8 * math.sin(a)))
-                    d.line(pts + pts[:1], fill=70, width=SS)
-            else:
-                for k in range(1, 6):
-                    off = tile * k / 6
-                    d.line([(tx + off, ty), (tx, ty + off)], fill=35, width=SS)
-                    d.line([(tx + tile, ty + off), (tx + off, ty + tile)], fill=35, width=SS)
-            d.rectangle([tx, ty, tx + tile, ty + tile], outline=140, width=SS)
-    for (i, j, u, v, kind) in ((0, 0, 0.3, 0.6, "hollow"), (1, 0, 0.7, 0.3, "solid"), (1, 1, 0.25, 0.4, "hollow"),
-                               (2, 1, 0.6, 0.7, "square"), (0, 1, 0.7, 0.75, "solid"), (1, 1, 0.75, 0.8, "hollow")):
-        px, py = x0 + (i + u) * tile, y0 + (j + v) * tile
-        s = 9 * SS
-        if kind == "square":
-            d.rectangle([px - s, py - s, px + s, py + s], outline=255, width=3 * SS)
-        elif kind == "solid":
-            d.ellipse([px - s, py - s, px + s, py + s], fill=255)
+    # At the hand's zoom a tile is wider than the screen: its corner sits up and to the left.
+    cx, cy = w * 0.34, h * 0.38
+    tile = h * 1.3
+    # Charted, to the corner's bottom right: contours round two hills.
+    for hx, hy in ((cx + tile * 0.22, cy + tile * 0.24), (cx + tile * 0.55, cy + tile * 0.12)):
+        for k in range(1, 7):
+            rr = tile * 0.045 * k
+            pts = []
+            for step in range(60):
+                a = step / 60 * 2 * math.pi
+                wobble = 1.0 + 0.16 * math.sin(3 * a + k) + 0.08 * math.sin(5 * a + 2 * k)
+                pts.append((hx + rr * wobble * math.cos(a), hy + rr * wobble * 0.75 * math.sin(a)))
+            d.line(pts + pts[:1], fill=75, width=SS)
+    # Uncharted, the rest: a grid of a quarter tile.
+    quarter = tile / 4
+    for k in range(-4, 8):
+        x = cx + k * quarter
+        y = cy + k * quarter
+        if x < cx:
+            d.line([(x, 0), (x, h)], fill=32, width=SS)
         else:
-            d.ellipse([px - s, py - s, px + s, py + s], outline=255, width=3 * SS)
-    # The player: an arrow pointing up the map, in the middle.
-    px, py = x0 + 1.5 * tile, y0 + 1.45 * tile
-    s = 16 * SS
-    d.polygon([(px, py - s), (px + s * 0.7, py + s * 0.8), (px, py + s * 0.35), (px - s * 0.7, py + s * 0.8)], fill=255)
-    # The header bar.
-    d.rectangle([0, 0, w, top - 6 * SS], fill=60)
-    d.text((14 * SS, (top - 6 * SS) / 2), "SURVEY MAP", font=mono(22 * SS), fill=255, anchor="lm")
-    d.text((w - 14 * SS, (top - 6 * SS) / 2), "B3", font=mono(22 * SS), fill=200, anchor="rm")
+            d.line([(x, 0), (x, cy)], fill=32, width=SS)
+        if y < cy:
+            d.line([(0, y), (w, y)], fill=32, width=SS)
+        else:
+            d.line([(0, y), (cx, y)], fill=32, width=SS)
+    d.line([(cx, 0), (cx, h)], fill=150, width=2 * SS)
+    d.line([(0, cy), (w, cy)], fill=150, width=2 * SS)
+    d.text((cx + 8 * SS, cy + 6 * SS), "C3", font=mono(18 * SS), fill=210, anchor="lt")
+    # Node markers: hollow for unclaimed, a square for a well.
+    s = 17 * SS
+    for (u, v, kind) in ((0.72, 0.56, "ring"), (0.24, 0.8, "ring"), (0.86, 0.85, "square"), (0.55, 0.2, "dim")):
+        px, py = w * u, h * v
+        if kind == "square":
+            d.rounded_rectangle([px - s, py - s, px + s, py + s], radius=3 * SS, outline=230, width=2 * SS)
+        else:
+            d.ellipse([px - s, py - s, px + s, py + s], outline=230 if kind == "ring" else 110, width=2 * SS)
+        d.ellipse([px - s * 0.45, py - s * 0.45, px + s * 0.45, py + s * 0.45], fill=200 if kind == "ring" else 90)
+    # The player, in the middle, looking up and to the right.
+    px, py = w / 2, h / 2
+    r = 6 * SS
+    d.ellipse([px - r, py - r, px + r, py + r], fill=255)
+    a = math.radians(-60)
+    d.line([(px, py), (px + math.cos(a) * 26 * SS, py + math.sin(a) * 26 * SS)], fill=255, width=2 * SS)
+    d.text((px + 12 * SS, py - 2 * SS), "YOU", font=mono(14 * SS), fill=255, anchor="lm")
     glow = np.asarray(lines, np.float32) / 255.0 * vignette(h, w, 0.5)
     return phosphor_picture(glow)
+
+
+def dial():
+    """A knob's printed scale: white ticks round a 270 degree sweep on dark steel, long ones at
+    every tenth."""
+    x, y, w, h = A.REGIONS["dial"]
+    w, h = w * SS, h * SS
+    ink = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(ink)
+    cx, cy, r = w / 2, h / 2, w / 2
+    for k in range(51):
+        a = math.radians(135 + 270 * k / 50)
+        long = k % 5 == 0
+        r0 = r * (0.7 if long else 0.78)
+        d.line([(cx + math.cos(a) * r0, cy + math.sin(a) * r0), (cx + math.cos(a) * r * 0.9, cy + math.sin(a) * r * 0.9)],
+               fill=255, width=(4 if long else 2) * SS)
+    d.arc([cx - r * 0.9, cy - r * 0.9, cx + r * 0.9, cy + r * 0.9], 135, 405, fill=255, width=2 * SS)
+    paint = np.asarray(ink, np.float32) / 255.0
+    steel = np.asarray(A.CELLS["dark_steel"][0], np.float32)
+    white = np.asarray((228.0, 226.0, 218.0), np.float32)
+    albedo = steel + (white - steel) * paint[..., None]
+    mre = np.zeros((h, w, 3), np.float32)
+    mre[..., 0] = 220.0 * (1.0 - paint)
+    mre[..., 1] = 135.0 + 30.0 * paint
+    return albedo, mre
 
 
 def labels():
@@ -281,10 +311,12 @@ def main(out_dir):
     mre = Image.new("RGB", (A.SIZE, A.SIZE), (0, 200, 0))
     normal = Image.new("RGB", (A.SIZE, A.SIZE), (128, 128, 255))
 
-    for name, draw in (("scope", scope), ("tablet_screen", tablet_screen)):
-        colour, emission = draw()
-        paste(albedo, colour, A.REGIONS[name])
-        paste(mre, screen_layers(colour, emission), A.REGIONS[name])
+    colour, emission = scope()
+    paste(albedo, colour, A.REGIONS["scope"])
+    paste(mre, screen_layers(colour, emission), A.REGIONS["scope"])
+    colour, surface = dial()
+    paste(albedo, colour, A.REGIONS["dial"])
+    paste(mre, surface, A.REGIONS["dial"])
     colour, surface = labels()
     paste(albedo, colour, A.REGIONS["labels"])
     paste(mre, surface, A.REGIONS["labels"])
@@ -311,6 +343,16 @@ def main(out_dir):
     masks.save(os.path.join(out_dir, "T_FSAtlas_AOMasks.png"))
     mre.save(os.path.join(out_dir, "T_FSAtlas_MRE.png"))
     normal.save(os.path.join(out_dir, "T_FSAtlas_N.png"))
+
+    # The tablet's screen, and the flat textures beside it (fs_atlas.TABLET_SCREEN).
+    size = A.TABLET_SCREEN
+    colour, emission = tablet_screen()
+    for name, layer in (("T_FSTabletScreen_BC", colour), ("T_FSTabletScreen_MRE", screen_layers(colour, emission))):
+        screen = Image.new("RGB", size)
+        paste(screen, layer, (0, 0) + size)
+        screen.save(os.path.join(out_dir, name + ".png"))
+    Image.new("RGB", (4, 4), A.GLASS_MASKS).save(os.path.join(out_dir, "T_FSFlat_AOMasks.png"))
+    Image.new("RGB", (4, 4), (128, 128, 255)).save(os.path.join(out_dir, "T_FSFlat_N.png"))
 
 
 if __name__ == "__main__":

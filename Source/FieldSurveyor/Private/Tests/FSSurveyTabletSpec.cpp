@@ -12,6 +12,9 @@
 #include "GameObjects/FSSurveyStation.h"
 #include "GameObjects/FSSurveyTabletDescriptor.h"
 #include "GameObjects/FSSurveyTabletRecipe.h"
+#include "GameFramework/DefaultPawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Presentation/FSTabletLiveScreen.h"
 #include "Tests/FSSpecPurse.h"
 #include "Misc/AutomationTest.h"
 #include "Presentation/FSMapState.h"
@@ -32,6 +35,18 @@ namespace
 
 BEGIN_DEFINE_SPEC(FFSSurveyTabletSpec, "FieldSurveyor.SurveyTablet",
                   EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	// A player standing in the world, a little north-east of the map's middle, looking east.
+	APlayerController* PlacePlayer(UWorld* World)
+	{
+		APlayerController* Controller = World->SpawnActor<APlayerController>();
+		// A pawn with a root, so that it stands where it is put.
+		FActorSpawnParameters Always;
+		Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		APawn* Pawn = World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(), FTransform(FVector(30000.0, -42000.0, 0.0)), Always);
+		Controller->SetPawn(Pawn);
+		Controller->SetControlRotation(FRotator::ZeroRotator);
+		return Controller;
+	}
 END_DEFINE_SPEC(FFSSurveyTabletSpec)
 
 void FFSSurveyTabletSpec::Define()
@@ -60,6 +75,77 @@ void FFSSurveyTabletSpec::Define()
 		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_64.IC_FSSurveyTablet_64")));
 		TestEqual(TEXT("big icon"), Item->mPersistentBigIcon ? Item->mPersistentBigIcon->GetPathName() : FString(),
 		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256")));
+	});
+
+	It("is held low and right, all of it in a 90 degree view, its screen turned to the eye", [this]()
+	{
+		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
+		const UStaticMesh* Mesh = Tablet->Held->GetStaticMesh();
+		if (!TestNotNull(TEXT("a mesh"), Mesh))
+		{
+			return;
+		}
+		const FTransform At = Tablet->HeldTransform();
+		TestTrue(TEXT("where the class defaults hold it"),
+		         At.GetLocation().Equals(Tablet->Held->GetRelativeLocation(), 0.01));
+		// The camera looks along +X; a 16:9 view 90 degrees wide.
+		const FBox Bounds = Mesh->GetBoundingBox();
+		bool bAllInView = true;
+		for (int32 Corner = 0; Corner < 8; ++Corner)
+		{
+			const FVector Local((Corner & 1) ? Bounds.Max.X : Bounds.Min.X, (Corner & 2) ? Bounds.Max.Y : Bounds.Min.Y,
+			                    (Corner & 4) ? Bounds.Max.Z : Bounds.Min.Z);
+			const FVector Seen = At.TransformPosition(Local);
+			bAllInView &= Seen.X > 0.0 && FMath::Abs(Seen.Y / Seen.X) < 1.0 && FMath::Abs(Seen.Z / Seen.X) < 9.0 / 16.0;
+		}
+		TestTrue(TEXT("all of it in view"), bAllInView);
+		const FVector Middle = At.TransformPosition(FVector(0.0, 0.0, (Bounds.Min.Z + Bounds.Max.Z) / 2.0));
+		TestTrue(TEXT("right of the middle"), Middle.Y > 0.0);
+		TestTrue(TEXT("below it"), Middle.Z < 0.0);
+		// Its screen faces -X in the art.
+		const FVector Screen = At.TransformVector(-FVector::XAxisVector);
+		TestTrue(TEXT("its screen to the eye"), FVector::DotProduct(Screen, -Middle.GetSafeNormal()) > 0.95);
+	});
+
+	It("shows the map round the player on its glass, which it can draw on", [this]()
+	{
+		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
+		TestTrue(TEXT("the glass has its own slot"), Tablet->Held->GetMaterialIndex(TEXT("MI_FSTabletScreen")) != INDEX_NONE);
+
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		World->SpawnActor<AFSSurveySubsystem>();
+		APlayerController* Player = PlacePlayer(World);
+		FFSTabletLiveScreen Screen(Player);
+		Screen.Draw(0.1f);
+		const TSharedPtr<FFSMapState> State = Screen.MapState();
+		TestTrue(TEXT("the player is known"), State->Player.has_value() && FMath::IsNearlyEqual(State->Player->X, 30000.0));
+		if (State->Player)
+		{
+			TestTrue(TEXT("in the middle"), State->View.Centre.Equals(State->MapPointOf(*State->Player), 1e-6));
+		}
+		TestEqual(TEXT("at the hand's zoom"), State->View.Zoom, FFSMapView::HandZoom);
+		const FVector2D Before = State->View.Centre;
+		Player->GetPawn()->SetActorLocation(FVector(-90000.0, 120000.0, 0.0));
+		Screen.Draw(0.1f);
+		TestTrue(TEXT("and stays there as they walk"), State->View.Centre.Equals(State->MapPointOf(*State->Player), 1e-6)
+			&& !State->View.Centre.Equals(Before, 1e-3));
+		World->DestroyWorld(false);
+	});
+
+	It("opens the map as its screen shows it: round the player, at the same zoom", [this]()
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		World->SpawnActor<AFSSurveySubsystem>();
+		APlayerController* Player = PlacePlayer(World);
+		const TSharedRef<SFSTabletScreen> Opened = SNew(SFSTabletScreen).Player(Player);
+		const TSharedPtr<FFSMapState> State = Opened->MapState();
+		TestTrue(TEXT("the player is known"), State->Player.has_value());
+		if (State->Player)
+		{
+			TestTrue(TEXT("in the middle"), State->View.Centre.Equals(State->MapPointOf(*State->Player), 1e-6));
+		}
+		TestEqual(TEXT("at the hand's zoom"), State->View.Zoom, FFSMapView::HandZoom);
+		World->DestroyWorld(false);
 	});
 
 	It("is one item per stack", [this]()

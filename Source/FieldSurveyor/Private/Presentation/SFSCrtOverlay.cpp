@@ -6,13 +6,15 @@
 namespace
 {
 	constexpr float ScanlineEvery = 3.f;   // screen pixels
-	constexpr float EdgeShade = 90.f;      // how far the dark edge reaches in, in screen pixels
 	constexpr float TubeCorner = 28.f;     // the glass's rounded corners
 }
 
 void SFSCrtOverlay::Construct(const FArguments& InArgs)
 {
 	SetVisibility(EVisibility::HitTestInvisible);
+	bScanlines = InArgs._Scanlines;
+	EdgeShade = InArgs._EdgeShade;
+	bTubeCorners = InArgs._TubeCorners;
 }
 
 int32 SFSCrtOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -23,7 +25,7 @@ int32 SFSCrtOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGe
 	const FSlateBrush* White = FSUiStyle::Fill();
 
 	// Scanlines: thin dark rows across the whole screen, one box per row.
-	for (float Y = 0.f; Y < Size.Y; Y += ScanlineEvery)
+	for (float Y = 0.f; bScanlines && Y < Size.Y; Y += ScanlineEvery)
 	{
 		FSlateDrawElement::MakeBox(OutDrawElements, LayerId,
 		                           AllottedGeometry.ToPaintGeometry(FVector2f(Size.X, 1.f), FSlateLayoutTransform(FVector2f(0.f, Y))),
@@ -47,6 +49,10 @@ int32 SFSCrtOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGe
 	Band(FVector2f(0.f, 0.f), FVector2f(Size.X, Edge), Inwards, Orient_Horizontal);
 	Band(FVector2f(0.f, Size.Y - Edge), FVector2f(Size.X, Edge), Outwards, Orient_Horizontal);
 
+	if (!bTubeCorners)
+	{
+		return LayerId + 1;
+	}
 	// The glass's rounded corners: a thick dark rounded outline around the screen. Slate fills a
 	// rounded box with the draw's tint, not the brush's (white unless given), so the fill is clear.
 	FSlateBrush Glass;

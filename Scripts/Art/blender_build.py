@@ -44,10 +44,15 @@ PRIMARY = (250 / 255, 149 / 255, 73 / 255)
 SECONDARY = (95 / 255, 102 / 255, 140 / 255)
 PAINT_GREY = 180  # the albedo under paint (fs_wear.PAINT_ALBEDO)
 
-# Material slots, as unreal_import.py names their instances. A lamp's lens is on LAMP_OFF, which the
-# game swaps for a glowing one to light it.
-ATLAS, GLOW, LAMP, LAMP_OFF = 0, 1, 2, 3
-SLOTS = (("MI_FSAtlas", None), ("MI_FSAtlasGlow", A.PHOSPHOR), ("MI_FSAtlasLamp", A.AMBER), ("MI_FSLampOff", None))
+# Material slots, as unreal_import.py names their instances, with the textures each draws from. A
+# lamp's lens is on LAMP_OFF, which the game swaps for a glowing one to light it. The tablet's glass
+# is on SCREEN, on textures of its own, which the game draws the live map over.
+ATLAS, GLOW, LAMP, LAMP_OFF, SCREEN = 0, 1, 2, 3, 4
+ATLAS_TEXTURES = ("T_FSAtlas_BC", "T_FSAtlas_AOMasks", "T_FSAtlas_MRE", "T_FSAtlas_N")
+SCREEN_TEXTURES = ("T_FSTabletScreen_BC", "T_FSFlat_AOMasks", "T_FSTabletScreen_MRE", "T_FSFlat_N")
+SLOTS = (("MI_FSAtlas", None, ATLAS_TEXTURES), ("MI_FSAtlasGlow", A.PHOSPHOR, ATLAS_TEXTURES),
+         ("MI_FSAtlasLamp", A.AMBER, ATLAS_TEXTURES), ("MI_FSLampOff", None, ATLAS_TEXTURES),
+         ("MI_FSTabletScreen", A.PHOSPHOR, SCREEN_TEXTURES))
 
 # ---------------------------------------------------------------- scene
 
@@ -69,18 +74,16 @@ def atlas_materials():
     """The slots every model has, drawn as the game draws them with the default swatch: the atlas,
     and the atlas glowing green (the screens) or amber (the lamps). Paint tints the albedo under
     it, so grime shows through; ambient occlusion darkens it all."""
-    bc = bpy.data.images.load(os.path.join(TEXTURES, "T_FSAtlas_BC.png"), check_existing=True)
-    masks = bpy.data.images.load(os.path.join(TEXTURES, "T_FSAtlas_AOMasks.png"), check_existing=True)
-    mre = bpy.data.images.load(os.path.join(TEXTURES, "T_FSAtlas_MRE.png"), check_existing=True)
-    normal = bpy.data.images.load(os.path.join(TEXTURES, "T_FSAtlas_N.png"), check_existing=True)
-    for image in (masks, mre, normal):
-        image.colorspace_settings.name = "Non-Color"
     made = []
-    for name, glow in SLOTS:
+    for name, glow, textures in SLOTS:
         mat = bpy.data.materials.get(name)
         if mat:
             made.append(mat)
             continue
+        bc, masks, mre, normal = (bpy.data.images.load(os.path.join(TEXTURES, t + ".png"), check_existing=True)
+                                  for t in textures)
+        for image in (masks, mre, normal):
+            image.colorspace_settings.name = "Non-Color"
         mat = bpy.data.materials.new(name)
         mat.use_nodes = True
         nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -955,51 +958,283 @@ def survey_dish():
 
 # ---------------------------------------------------------------- the Survey Tablet
 
-# A small boxy CRT in a painted metal case with a carrying handle, its screen at -X towards
-# whoever holds it. The origin is under the middle of its feet (C++: TabletCentreZ is the case's
-# middle, above it).
-CASE = Vector((12.0, 26.0, 19.0))   # depth (X), width (Y), height (Z)
-FEET = 0.6
+# A small CRT in a rounded, painted case with a carrying handle on top: a field gadget, its screen at
+# -X towards whoever holds it. The screen is on the user's left, the knobs, lamp and speaker in a
+# column at their right. The origin is under the middle of its feet (C++: TabletCentreZ is the
+# case's middle, above it). The screen's glass shows its own texture whole (SCREEN), which the game
+# draws the live map over.
+CASE = Vector((12.0, 28.0, 19.0))   # depth (X), width (Y), height (Z)
+CASE_RADIUS = 2.4
+FEET = 0.8
 CASE_MIDDLE_Z = FEET + CASE.z / 2   # C++: TabletCentreZ
+# The glass, 4:3 as its texture, and the chrome frame round it.
+GLASS = (12.4, 9.3)
+GLASS_Y = 3.2
+FRAME_BORDER = 0.9
+# A knob's printed scale: its ticks stand clear of the knob's skirt.
+DIAL_RADIUS = 2.32
+# Where the game holds it before the camera, in Unreal's terms: its middle forward, right and down
+# of the eye (cm), and its pitch and yaw (degrees), turned to face the eye (C++: HeldOffset,
+# HeldTilt). For the first-person preview.
+HELD_OFFSET = Vector((48.0, 15.0, -10.0))
+HELD_TILT = (-18.0, 15.0)
+
+
+def rounded_box(size, centre, cell, radius, segments=6, slot=ATLAS):
+    """A box with every edge and corner rounded, in segments fine enough that it shades smooth."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(radius, min(size) * 0.49), offset_type="OFFSET",
+                    segments=segments, profile=0.5, affect="EDGES", clamp_overlap=True)
+    bmesh.ops.translate(bm, vec=Vector(centre), verts=bm.verts)
+    return Part(bm, cell, slot, edges=True)
+
+
+def rounded_rect(w, h, r, per_corner=8):
+    """The outline of a w x h rectangle with corners of radius r, anticlockwise, as (x, y) points."""
+    r = min(r, w / 2 - 1e-3, h / 2 - 1e-3)
+    points = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180),
+                       (w / 2 - r, -h / 2 + r, 270)):
+        for k in range(per_corner + 1):
+            a = math.radians(a0 + 90 * k / per_corner)
+            points.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return points
+
+
+def ring_frame(centre, facing, profile, cell, per_corner=8):
+    """A rounded-rectangle frame standing off a face, in one piece, so nothing overlaps at its
+    corners. profile is its cross-section as (width, height, corner radius, height off the face)
+    loops: from its outer edge on the face, over its top, down to its inner edge; the face side
+    closes it."""
+    bm = bmesh.new()
+    loops = [[bm.verts.new((x, y, z)) for x, y in rounded_rect(w, h, r, per_corner)] for w, h, r, z in profile]
+    n = len(loops[0])
+    for a, b in zip(loops, loops[1:] + loops[:1]):
+        for k in range(n):
+            bm.faces.new([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.transform(bm, matrix=facing_frame(centre, facing), verts=bm.verts)
+    return Part(bm, cell)
+
+
+def crt_glass(centre, facing, w, h, bulge, slot, nx=24, ny=18):
+    """A tube's glass: a w x h sheet bulging `bulge` out in its middle, showing its slot's texture
+    whole, upright to whoever faces it."""
+    bm = bmesh.new()
+    layer = bm.loops.layers.uv.verify()
+    rows = [[bm.verts.new((w * (i / nx - 0.5), h * (j / ny - 0.5),
+                           bulge * (1 - (2 * i / nx - 1) ** 2) * (1 - (2 * j / ny - 1) ** 2)))
+             for i in range(nx + 1)] for j in range(ny + 1)]
+    for j in range(ny):
+        for i in range(nx):
+            face = bm.faces.new([rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]])
+            face.material_index = slot
+            for loop in face.loops:
+                co = loop.vert.co
+                loop[layer].uv = (0.5 + co.x / w, 0.5 + co.y / h)
+    bmesh.ops.transform(bm, matrix=facing_frame(centre, facing), verts=bm.verts)
+    return Part.mapped(bm)
+
+
+def printed_disc(centre, facing, radius, rect, thickness=0.06, segments=48):
+    """A thin disc on a face, its front showing a square pixel rectangle of the atlas (a knob's
+    scale); its edge dark steel."""
+    bm = bmesh.new()
+    layer = bm.loops.layers.uv.verify()
+    ring0 = [bm.verts.new((radius * math.cos(2 * math.pi * k / segments), radius * math.sin(2 * math.pi * k / segments), 0))
+             for k in range(segments)]
+    ring1 = [bm.verts.new((v.co.x, v.co.y, thickness)) for v in ring0]
+    front = bm.faces.new(ring1)
+    bm.faces.new(list(reversed(ring0)))
+    for k in range(segments):
+        bm.faces.new([ring0[k], ring0[(k + 1) % segments], ring1[(k + 1) % segments], ring1[k]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    x, y, w, h = rect
+    for face in bm.faces:
+        for loop in face.loops:
+            co = loop.vert.co
+            loop[layer].uv = (A.uv(x + (0.5 + co.x / (2 * radius)) * w, y + (0.5 - co.y / (2 * radius)) * h)
+                              if face is front else A.cell_uv("dark_steel"))
+    bmesh.ops.transform(bm, matrix=facing_frame(centre, facing), verts=bm.verts)
+    return Part.mapped(bm)
+
+
+def fluted(base, facing, radius, height, flutes=18, depth=0.08, taper=0.92, segments=72, rings=4, cell="bakelite"):
+    """A knob's grip: a short cylinder with `flutes` rounded grooves round it, a little narrower at
+    the top."""
+    bm = bmesh.new()
+    loops = []
+    for j in range(rings + 1):
+        t = j / rings
+        r0 = radius * (1 + (taper - 1) * t)
+        loops.append([bm.verts.new((r * math.cos(a), r * math.sin(a), height * t))
+                      for a, r in ((2 * math.pi * k / segments, r0 * (1 - depth * (0.5 + 0.5 * math.cos(flutes * 2 * math.pi * k / segments))))
+                                   for k in range(segments))])
+    for a, b in zip(loops, loops[1:]):
+        for k in range(segments):
+            bm.faces.new([a[k], a[(k + 1) % segments], b[(k + 1) % segments], b[k]])
+    bm.faces.new(list(reversed(loops[0])))
+    bm.faces.new(loops[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.transform(bm, matrix=facing_frame(base, facing), verts=bm.verts)
+    return Part(bm, cell)
+
+
+def tablet_knob(base, facing, radius, turn):
+    """A knob on its printed scale: a bakelite skirt with a chrome rim, a fluted grip, a flat top
+    with a polished insert and a white pointer line, turned `turn` radians from straight up."""
+    facing = Vector(facing).normalized()
+    base = Vector(base)
+    frame = facing_frame(base, facing)
+    grip_h = radius * 1.05
+    skirt_h = 0.4
+    top_r = radius * 0.92
+    parts = [printed_disc(base, facing, DIAL_RADIUS, A.REGIONS["dial"]),
+             lathe([(0.0, 0.0), (radius * 1.3, 0.0), (radius * 1.3, skirt_h * 0.55), (radius * 1.18, skirt_h),
+                    (0.0, skirt_h)], "bakelite", 40).transform(frame),
+             lathe([(radius * 1.24, skirt_h * 0.5), (radius * 1.34, skirt_h * 0.5), (radius * 1.34, skirt_h * 0.62),
+                    (radius * 1.24, skirt_h * 0.62)], "chrome", 40).transform(frame),
+             fluted(base + facing * skirt_h, facing, radius, grip_h)]
+    top = frame @ Matrix.Translation((0, 0, skirt_h + grip_h + 0.01))
+    parts.append(lathe([(0.0, 0.36), (top_r * 0.86, 0.36), (top_r * 0.95, 0.3), (top_r, 0.16), (top_r, 0.0), (0.0, 0.0)],
+                       "bakelite", 48).transform(top))
+    parts.append(lathe([(0.0, 0.46), (top_r * 0.3, 0.44), (top_r * 0.34, 0.38), (top_r * 0.34, 0.3), (0.0, 0.3)],
+                       "chrome", 24).transform(top))
+    pointer = top @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Translation((0, top_r * 0.62, 0.37))
+    parts.append(box((0.18, top_r * 0.42, 0.06), (0, 0, 0), "paint_white", 0.0).transform(pointer))
+    return parts
 
 
 def survey_tablet():
     c = Vector((0, 0, CASE_MIDDLE_Z))
     front = -CASE.x / 2
-    parts = [box(CASE, c, "painted_primary", 1.2)]
-    # The tube's tapered back.
-    parts.append(block((CASE.x / 2 - 0.5, -10, c.z - 7.5), (CASE.x / 2 + 3.5, 10, c.z + 7.5), "painted_secondary", 0.8))
-    parts.append(block((CASE.x / 2 + 3.5, -6.5, c.z - 4.5), (CASE.x / 2 + 5.0, 6.5, c.z + 4.5), "dark_steel", 0.5))
-    # The bezel, and the screen in it (the user's left of it), framed in steel.
-    parts.append(block((front - 0.8, -12, c.z - 8.3), (front + 0.2, 12, c.z + 8.3), "dark_steel", 0.4))
-    screen_y, screen_w, screen_h = 3.6, 14.4, 10.8
-    screen = Vector((front - 0.8, screen_y, c.z + 0.6))
-    parts.append(decal(screen, (-1, 0, 0), screen_w, screen_h, A.REGIONS["tablet_screen"], 0.25, "glass_off", GLOW))
-    hw, hh = screen_w / 2 + 0.5, screen_h / 2 + 0.5
-    for (y0, z0), (y1, z1) in (((-hw, -hh), (hw, -hh)), ((hw, -hh), (hw, hh)), ((hw, hh), (-hw, hh)), ((-hw, hh), (-hw, -hh))):
-        parts.append(bar(screen + Vector((0, y0, z0)), screen + Vector((0, y1, z1)), 0.9, 0.9, "steel",
-                         up=(-1, 0, 0), bevel=0.2, overrun=0.45))
-    # Two knobs and a lamp, on the user's right of the screen.
     out = Vector((-1, 0, 0))
-    for z, turn in ((2.6, 0.5), (-3.4, -1.2)):
-        parts += knob(Vector((front - 0.8, -8.2, c.z + z)), out, 1.7, 2.0, turn)
-    parts.append(globe((front - 0.9, -8.2, c.z + 6.4), 0.7, "lamp_green", GLOW))
-    for k in range(3):
-        z = c.z - 6.4 + k * 0.9
-        parts.append(bar((front - 0.8, -10.2, z), (front - 0.8, -6.2, z), 0.4, 0.5, "slot", up=out, bevel=0.0))
-    # The handle: a steel bow between two blocks on top, with a rubber grip.
+    parts = [rounded_box(CASE, c, "painted_primary", CASE_RADIUS)]
+    # The front plate, a little proud of the case, and four screws holding it.
+    plate_w, plate_h = CASE.y - 2 * CASE_RADIUS + 0.6, CASE.z - 2 * CASE_RADIUS + 0.6
+    face = front - 0.7
+    parts.append(rounded_box((1.4, plate_w, plate_h), (front - 0.0, 0, c.z), "dark_steel", 0.7, 4))
+    for sy in (1, -1):
+        for sz in (1, -1):
+            # On the plate's flat face, clear of its bevel (0.7 all round).
+            at = Vector((face, sy * (plate_w / 2 - 1.3), c.z + sz * (plate_h / 2 - 1.3)))
+            parts.append(lathe([(0.0, 0.28), (0.34, 0.24), (0.45, 0.1), (0.45, 0.0), (0.0, 0.0)], "chrome", 16)
+                         .transform(facing_frame(at, out)))
+    # The screen: the glass, bulging a little, in a one-piece chrome frame on a rubber gasket.
+    gw, gh = GLASS
+    screen = Vector((face, GLASS_Y, c.z + 0.5))
+    fw, fh = gw + 2 * FRAME_BORDER, gh + 2 * FRAME_BORDER
+    parts.append(ring_frame(screen, out, [(fw + 0.3, fh + 0.3, 1.2, 0.0), (fw + 0.3, fh + 0.3, 1.2, 0.08),
+                                          (gw + 0.2, gh + 0.2, 0.45, 0.08), (gw + 0.2, gh + 0.2, 0.45, 0.0)], "rubber"))
+    parts.append(ring_frame(screen + out * 0.08, out, [
+        (fw, fh, 1.0, 0.0), (fw, fh, 1.0, 0.25), (fw - 0.12, fh - 0.12, 0.94, 0.48), (fw - 0.4, fh - 0.4, 0.8, 0.6),
+        (gw + 0.6, gh + 0.6, 0.5, 0.6), (gw + 0.25, gh + 0.25, 0.4, 0.5), (gw, gh, 0.3, 0.3), (gw, gh, 0.3, 0.0)],
+        "chrome"))
+    parts.append(crt_glass(screen + out * 0.05, out, gw + 0.3, gh + 0.3, 0.32, SCREEN))
+    # Under the screen, the FICSIT wordmark.
+    parts.append(decal((face, GLASS_Y, c.z - (fh / 2 + 0.5 + plate_h / 2) / 2 + 0.5), out, 4.8, 1.2, A.REGIONS["logo"],
+                       0.08))
+    # The column at the user's right: the power lamp in a chrome bezel, two knobs on their scales,
+    # the speaker's holes.
+    column = -(plate_w / 2 - 3.4)
+    lamp = Vector((face, column, c.z + 5.6))
+    parts.append(lathe([(0.75, 0.0), (1.15, 0.0), (1.15, 0.3), (0.95, 0.5), (0.75, 0.42)], "chrome", 24)
+                 .transform(facing_frame(lamp, out)))
+    parts.append(globe(lamp + out * 0.15, 0.8, "lamp_green", GLOW, segments=16))
+    # The scales may not overlap: their faces would fight.
+    for z, turn in ((2.0, math.radians(35)), (-2.7, math.radians(-50))):
+        parts += tablet_knob(Vector((face, column, c.z + z)), out, 1.2, turn)
+    for i in (-1, 0, 1):
+        for j in (0, 1):
+            hole = Vector((face, column + i * 0.95, c.z - 5.6 - j * 0.85))
+            parts.append(cylinder(hole - out * 0.1, hole + out * 0.04, 0.3, "slot", 12))
+    # The tube's back: a rounded housing behind the case, a dark cap with vent slots.
+    back = CASE.x / 2
+    parts.append(rounded_box((4.0, 20.0, 14.0), (back + 1.2, 0, c.z), "painted_secondary", 1.6, 5))
+    parts.append(rounded_box((1.6, 13.0, 8.4), (back + 3.4, 0, c.z), "dark_steel", 0.6, 4))
+    for k in range(5):
+        z = c.z - 2.8 + k * 1.4
+        parts.append(rounded_box((0.4, 9.0, 0.5), (back + 4.2, 0, z), "slot", 0.2, 2))
+    # The handle: a steel bow, bent smooth, in two lugs on top, with a rubber grip moulded for the
+    # fingers.
     top = c.z + CASE.z / 2
-    for y in (-9.5, 9.5):
-        parts.append(block((-2.0, y - 1.6, top - 0.2), (2.0, y + 1.6, top + 1.6), "dark_steel", 0.4))
-    bow = [(0, -9.5, top + 1.0), (0, -9.5, top + 4.0), (0, -8.8, top + 5.4), (0, -7.4, top + 6.0),
-           (0, 7.4, top + 6.0), (0, 8.8, top + 5.4), (0, 9.5, top + 4.0), (0, 9.5, top + 1.0)]
-    parts.append(tube(bow, 0.75, "steel", 10))
-    parts.append(cylinder((0, -6.2, top + 6.0), (0, 6.2, top + 6.0), 1.4, "rubber", 16))
-    # Rubber feet.
-    for x in (-4.0, 4.0):
-        for y in (-10.5, 10.5):
-            parts.append(block((x - 1.4, y - 1.4, 0), (x + 1.4, y + 1.4, FEET + 0.2), "rubber", 0.2))
+    lug_y = CASE.y / 2 - 3.2
+    for y in (lug_y, -lug_y):
+        parts.append(rounded_box((3.0, 2.4, 2.2), (0, y, top + 0.7), "dark_steel", 0.8, 4))
+        side = 1 if y > 0 else -1
+        cap = Vector((0, y + side * 1.2, top + 1.0))
+        parts.append(lathe([(0.0, 0.32), (0.45, 0.3), (0.7, 0.14), (0.7, 0.0), (0.0, 0.0)], "chrome", 20)
+                     .transform(facing_frame(cap, (0, side, 0))))
+    rise, bend = 4.2, 2.0
+    bow = [Vector((0, lug_y, top + 1.0)), Vector((0, lug_y, top + rise - bend))]
+    for k in range(1, 12):
+        a = math.radians(90 * k / 12)
+        bow.append(Vector((0, lug_y - bend + bend * math.cos(a), top + rise - bend + bend * math.sin(a))))
+    bow += [Vector((0, lug_y - bend, top + rise)), Vector((0, -lug_y + bend, top + rise))]
+    for k in range(1, 12):
+        a = math.radians(90 - 90 * k / 12)
+        bow.append(Vector((0, -lug_y + bend - bend * math.cos(a), top + rise - bend + bend * math.sin(a))))
+    bow += [Vector((0, -lug_y, top + rise - bend)), Vector((0, -lug_y, top + 1.0))]
+    parts.append(tube(bow, 0.7, "steel", 20))
+    grip_l = 2 * (lug_y - bend) - 1.0
+    profile = [(0.0, -grip_l / 2)]
+    for i in range(41):
+        t = i / 40
+        flare = max(0.0, 1 - min(t, 1 - t) * 10) * 0.18
+        profile.append((1.2 + 0.1 * math.cos(2 * math.pi * 4 * t) + flare, -grip_l / 2 + grip_l * t))
+    profile.append((0.0, grip_l / 2))
+    parts.append(lathe(profile, "rubber", 28).transform(facing_frame((0, 0, top + rise), (0, 1, 0))))
+    # Screws on the sides, and rubber feet.
+    for y in (CASE.y / 2, -CASE.y / 2):
+        side = Vector((0, 1 if y > 0 else -1, 0))
+        for x in (-3.2, 3.2):
+            for z in (c.z - 5.5, c.z + 5.5):
+                parts.append(lathe([(0.0, 0.22), (0.3, 0.18), (0.38, 0.06), (0.38, 0.0), (0.0, 0.0)], "chrome", 14)
+                             .transform(facing_frame((x, y, z), side)))
+    for x in (-3.4, 3.4):
+        for y in (-CASE.y / 2 + 3.0, CASE.y / 2 - 3.0):
+            parts.append(lathe([(0.0, 0.0), (1.2, 0.0), (1.4, 0.2), (1.4, FEET), (1.1, FEET + 0.3), (0.0, FEET + 0.3)],
+                               "rubber", 20).transform(Matrix.Translation((x, y, 0))))
     return assemble("SM_FSSurveyTablet", parts)
+
+
+def held_transform():
+    """Where the game holds the tablet before the camera (HELD_OFFSET, HELD_TILT), as a Blender
+    matrix: Unreal's left-handed frame is Blender's with Y turned round."""
+    pitch, yaw = (math.radians(a) for a in HELD_TILT)
+    x_axis = Vector((math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
+    y_axis = Vector((-math.sin(yaw), math.cos(yaw), 0.0))
+    z_axis = Vector((-math.sin(pitch) * math.cos(yaw), -math.sin(pitch) * math.sin(yaw), math.cos(pitch)))
+    flip = Matrix.Diagonal((1, -1, 1))
+    unreal = Matrix((x_axis, y_axis, z_axis)).transposed()
+    rotation = (flip @ unreal @ flip).to_4x4()
+    return Matrix.Translation(flip @ HELD_OFFSET) @ rotation @ Matrix.Translation((0, 0, -CASE_MIDDLE_Z))
+
+
+def shoot_held(scene, tablet, path):
+    """The tablet as the player sees it held: from the eye, with the game's 90 degree field of view
+    across a 16:9 screen."""
+    held = tablet.copy()
+    held.matrix_world = held_transform()
+    scene.collection.objects.link(held)
+    only(scene, [held])
+    cam_data = bpy.data.cameras.new("Eye")
+    cam_data.sensor_fit = "HORIZONTAL"
+    cam_data.angle = math.radians(90)
+    cam_data.clip_start = 1
+    cam = bpy.data.objects.new("Eye", cam_data)
+    cam.rotation_euler = Vector((1, 0, 0)).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    scene.render.resolution_x, scene.render.resolution_y = 960, 540
+    scene.render.film_transparent = False
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    scene.render.film_transparent = True
+    bpy.data.objects.remove(cam)
+    bpy.data.objects.remove(held)
 
 
 # ---------------------------------------------------------------- export and render
@@ -1162,8 +1397,13 @@ def main():
         shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Back.png"), 768, 25, 30,
               frame=(Vector((30, 0, 175)) * SCALE, 45 * SCALE))
         only(scene, tablet)
-        for i, (yaw, pitch) in enumerate(((180, 10), (330, 20), (90, 5))):
+        for i, (yaw, pitch) in enumerate(((180, 10), (330, 20), (90, 5), (205, 35))):
             shoot(scene, tablet, os.path.join(OUT, "Preview_SM_FSSurveyTablet_%d.png" % i), 768, yaw, pitch)
+        shoot(scene, tablet, os.path.join(OUT, "Preview_SM_FSSurveyTablet_Knobs.png"), 768, 200, 15,
+              frame=(Vector((-6, -10.6, CASE_MIDDLE_Z)), 5.5))
+        shoot(scene, tablet, os.path.join(OUT, "Preview_SM_FSSurveyTablet_Corner.png"), 768, 215, 25,
+              frame=(Vector((-6, 11, CASE_MIDDLE_Z + 6)), 5.0))
+        shoot_held(scene, tablet[0], os.path.join(OUT, "Preview_SM_FSSurveyTablet_Held.png"))
 
 
 main()

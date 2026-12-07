@@ -8,8 +8,8 @@ every model, on instances of the game's own paintable material, so no shader of 
 - MRE (linear): R metallic, G roughness, B emission mask.
 - Normal: OpenGL style (green up); the Unreal import flips green for the engine.
 
-Regions are drawn pictures: the station's radar scope, the tablet's screen, the front panel's
-stencilled labels, the FICSIT wordmark. Surfaces are worn materials that parts map onto by projection. Cells are flat
+Regions are drawn pictures: the station's radar scope, the front panel's stencilled labels, the
+FICSIT wordmark, a knob's scale. Surfaces are worn materials that parts map onto by projection. Cells are flat
 colours that small parts map into whole. Pixel rectangles are (x, y, width, height) with y down,
 in an image of SIZE pixels. uv() turns a pixel point into Blender's UV (v up).
 """
@@ -23,10 +23,15 @@ AMBER = (0xFF, 0xB8, 0x3D)
 
 REGIONS = {
     "scope": (0, 0, 512, 512),           # the station's round radar scope, filling the square
-    "tablet_screen": (512, 0, 512, 384), # the tablet's 4:3 screen: a corner of the Survey Map
     "labels": (1024, 0, 512, 192),       # three stencilled labels, one under the other
     "logo": (0, 1088, 768, 192),         # the FICSIT wordmark on the hood's front, 4:1
+    "dial": (768, 1088, 256, 256),       # a knob's printed scale: ticks round a 270 degree sweep
 }
+
+# The tablet's screen has textures of its own, the whole of them on its glass, so the game can draw
+# the live map over them (AFSSurveyTablet): its picture and MRE at this size, and flat AOMasks and
+# normal textures.
+TABLET_SCREEN = (512, 384)
 LABELS = ("COUPONS", "POWER", "PRINT")
 
 # Worn surfaces, mapped by projection (blender_build.py's Part): each part's faces facing one way
@@ -81,6 +86,7 @@ CELLS = {
     # when off, the glow colour when on, so one lens serves every colour.
     "lamp_lens": ((176, 184, 172), (255, 0, 0), (0, 40, 255)),
     "power_yellow": ((232, 178, 28), (255, 0, 0), (0, 110, 0)),    # the ring round the power connector
+    "paint_white": ((232, 230, 222), (255, 0, 0), (0, 150, 0)),    # a knob's pointer line
 }
 
 # The screens: no paint, glossy glass; the emission mask is drawn with the picture.

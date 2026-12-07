@@ -5,6 +5,8 @@
 #include "Presentation/FSUiStyle.h"
 #include "Rendering/Texture2DResource.h"
 #include "TextureResource.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
 
 using namespace FieldSurveyor;
 
@@ -29,7 +31,10 @@ void FFSRevealedMapImage::Update(const Domain::RevealedMap& Map)
 	if (!Texture.IsValid() || Resolution != Map.Resolution)
 	{
 		Resolution = Map.Resolution;
-		UTexture2D* Made = UTexture2D::CreateTransient(Resolution, Resolution, PF_B8G8R8A8, TEXT("FSRevealedMap"));
+		// A name of its own: a second map open at once (the tablet's glass and the map it opens) would
+		// otherwise replace this one's texture while it is still drawn.
+		const FName Name = MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("FSRevealedMap"));
+		UTexture2D* Made = UTexture2D::CreateTransient(Resolution, Resolution, PF_B8G8R8A8, Name);
 		if (!Made)
 		{
 			return;

@@ -76,6 +76,8 @@ void SFSTabletScreen::Construct(const FArguments& InArgs)
 			SNew(SFSCrtOverlay)
 		]
 	];
+	// Opened from the tablet in the hand: the map as its screen shows it, round the player.
+	State->CentreOnPlayer(FFSMapView::HandZoom);
 }
 
 #undef LOCTEXT_NAMESPACE

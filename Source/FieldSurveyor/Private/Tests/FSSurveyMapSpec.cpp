@@ -92,6 +92,19 @@ void FFSSurveyMapSpec::Define()
 			Image.Update(Domain::RevealedMap{.Resolution = 2, .Revealed = {0, 0, 0, 255}});
 			TestEqual(TEXT("now hidden"), static_cast<int32>(Image.Pixels()[0].A), 255);
 		});
+
+		It("keeps a texture of its own beside another map's, as the tablet's glass and its open map do", [this]()
+		{
+			const Domain::RevealedMap Revealed{.Resolution = 2, .Revealed = {255, 0, 128, 0}};
+			FFSRevealedMapImage Glass;
+			FFSRevealedMapImage Opened;
+			Glass.Update(Revealed);
+			Opened.Update(Revealed);
+			const UObject* GlassTexture = Glass.TileBrush(*Domain::Tile::At(0, 0))->GetResourceObject();
+			const UObject* OpenedTexture = Opened.TileBrush(*Domain::Tile::At(0, 0))->GetResourceObject();
+			TestTrue(TEXT("two textures"), GlassTexture != OpenedTexture);
+			TestTrue(TEXT("the first still there"), IsValid(GlassTexture));
+		});
 	});
 
 	Describe("on a station's screen", [this]()

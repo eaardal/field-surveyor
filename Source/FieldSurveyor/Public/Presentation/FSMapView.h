@@ -9,6 +9,8 @@ struct FFSMapView
 {
 	static constexpr double MinZoom = 1.0;
 	static constexpr double MaxZoom = 12.0;
+	// The Survey Tablet's, held and opened: about 940 m across the 1.0 map's 7.5 km, round the player.
+	static constexpr double HandZoom = 8.0;
 
 	double Zoom = 1.0;
 	// The map point at the widget's centre.

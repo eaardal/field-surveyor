@@ -176,6 +176,16 @@ def main():
         # so off is only a black glow colour.
         "MI_FSLampOff": material_instance("MI_FSLampOff", PAINTABLE_GLOW, textures, {"Emissive Color": DARK}),
     }
+    # The tablet's glass: textures of its own, its whole picture, which the game swaps for the live
+    # map while the tablet is held (AFSSurveyTablet).
+    screen = {
+        "Albedo": texture("T_FSTabletScreen_BC", tex, True, tc.TC_DEFAULT),
+        "AOMasks": texture("T_FSFlat_AOMasks", tex, False, tc.TC_MASKS),
+        "ReflectionMap": texture("T_FSTabletScreen_MRE", tex, False, tc.TC_MASKS),
+        "Normal": texture("T_FSFlat_N", tex, False, tc.TC_NORMALMAP, flip_green=True),
+    }
+    slots["MI_FSTabletScreen"] = material_instance("MI_FSTabletScreen", PAINTABLE_GLOW, screen,
+                                                   {"Emissive Color": PHOSPHOR})
     material_instance("MI_FSLampRed", PAINTABLE_GLOW, textures, {"Emissive Color": RED})
     # The station's work lights' lenses, lit while it has power.
     material_instance("MI_FSWorkLight", PAINTABLE_GLOW, textures, {"Emissive Color": WARM})

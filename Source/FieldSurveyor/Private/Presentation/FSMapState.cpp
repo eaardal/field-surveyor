@@ -132,6 +132,15 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 	Counts = Domain::CountShown(Nodes, Visibility, Filter, Pins);
 }
 
+void FFSMapState::CentreOnPlayer(double Zoom)
+{
+	if (Player && Grid)
+	{
+		View.Zoom = FMath::Clamp(Zoom, FFSMapView::MinZoom, FFSMapView::MaxZoom);
+		View.Centre = MapPointOf(*Player);
+	}
+}
+
 FVector2D FFSMapState::MapPointOf(Domain::WorldPoint Point) const
 {
 	if (!Grid)

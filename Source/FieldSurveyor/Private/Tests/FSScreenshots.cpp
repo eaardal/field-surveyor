@@ -22,6 +22,9 @@
 #include "Presentation/SFSSurveyMap.h"
 #include "Presentation/SFSSurveyScreen.h"
 #include "Presentation/SFSTabletScreen.h"
+#include "Presentation/FSTabletLiveScreen.h"
+#include "GameFramework/DefaultPawn.h"
+#include "GameFramework/PlayerController.h"
 #include "RenderingThread.h"
 #include "Resources/FGResourceNode.h"
 #include "Slate/WidgetRenderer.h"
@@ -279,6 +282,32 @@ void FFSShotsSpec::Define()
 		const TSharedRef<SFSTabletScreen> Screen = SNew(SFSTabletScreen).WorldContext(Station);
 		Reveal(*Screen->MapState());
 		FSShots::Shoot(*this, Screen, TEXT("tablet"));
+	});
+
+	It("tablet in the hand", [this]()
+	{
+		FFSMapState Probe(false);
+		Probe.Refresh(Station, 1.f);
+		Furnish(Probe);
+		// A player in the charted middle, a walk north-west of the station, looking north-east.
+		const FVector2D Station = Probe.MapPointOf(Domain::WorldPoint{0.0, 0.0});
+		const Domain::WorldPoint At = Probe.WorldPointOf(Station + FVector2D(-0.035, -0.025));
+		APlayerController* Player = World->SpawnActor<APlayerController>();
+		FActorSpawnParameters Always;
+		Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Player->SetPawn(World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(), FTransform(FVector(At.X, At.Y, 0.0)), Always));
+		Player->SetControlRotation(FRotator(0.0, -45.0, 0.0));
+
+		// What its glass shows as it is carried, at the size it is drawn.
+		FFSTabletLiveScreen Live(Player);
+		Reveal(*Live.MapState());
+		Live.Draw(0.1f);
+		FSShots::Shoot(*this, Live.Widget(), TEXT("tablet-hand"), FFSTabletLiveScreen::Size);
+
+		// And the map it opens.
+		const TSharedRef<SFSTabletScreen> Opened = SNew(SFSTabletScreen).Player(Player);
+		Reveal(*Opened->MapState());
+		FSShots::Shoot(*this, Opened, TEXT("tablet-opened"));
 	});
 }
 

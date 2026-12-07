@@ -36,6 +36,9 @@ public:
 	bool ShowsSweeps() const { return bShowSweeps; }
 	bool HasSurvey() const { return Grid.has_value(); }
 
+	// Sets the view on the player, at the zoom: where they are not known, the view stays.
+	void CentreOnPlayer(double Zoom);
+
 	// Map points (0..1 across the map) of world points.
 	FVector2D MapPointOf(FieldSurveyor::Domain::WorldPoint Point) const;
 	FieldSurveyor::Domain::WorldPoint WorldPointOf(const FVector2D& MapPoint) const;

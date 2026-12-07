@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "GameObjects/FSContentRegistration.h"
+#include "Infrastructure/FSFootsteps.h"
 #include "Misc/CoreDelegates.h"
 #include "Replication/FGReplicationGraph.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -15,6 +16,8 @@ void FFieldSurveyorModule::StartupModule()
 	UFGReplicationGraph::RegisterCustomClassRepPolicy(TSoftClassPtr<AActor>(AFSSurveySubsystem::StaticClass()),
 	                                                  EClassRepPolicy::CRP_RelevantAllConnections);
 	FCoreDelegates::OnPostEngineInit.AddStatic(&FFSContentRegistration::OnPostEngineInit);
+	// The tablet's sway keeps step with the footfalls the game plays.
+	FFSFootsteps::Listen();
 	WorldInitializedHandle =
 		FWorldDelegates::OnPostWorldInitialization.AddRaw(this, &FFieldSurveyorModule::OnWorldInitialized);
 }
