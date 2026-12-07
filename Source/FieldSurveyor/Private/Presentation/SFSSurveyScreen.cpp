@@ -27,8 +27,6 @@ using namespace FieldSurveyor;
 
 namespace
 {
-	constexpr float FilterPanelWidth = 270.f;
-	constexpr float StationPanelWidth = 310.f;
 	constexpr float SweepIconSize = 18.f;
 
 	FText PowerItemName(Domain::PowerItem Item)
@@ -54,25 +52,6 @@ namespace
 		}
 		return FText();
 	}
-
-	TSharedRef<SWidget> SidePanel(float Width, const TSharedRef<SWidget>& Content)
-	{
-		return SNew(SBox)
-			.WidthOverride(Width)
-			[
-				SNew(SBorder)
-				.BorderImage(FSUiStyle::Fill())
-				.BorderBackgroundColor(FSUiStyle::Panel)
-				.Padding(14.f)
-				[
-					SNew(SScrollBox)
-					+ SScrollBox::Slot()
-					[
-						Content
-					]
-				]
-			];
-	}
 }
 
 void SFSSurveyScreen::Construct(const FArguments& InArgs)
@@ -94,36 +73,16 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 			.Padding(24.f)
 			[
 				SNew(SVerticalBox)
-				// Title bar
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-					[
-						SNew(STextBlock)
-						.Text(LOCTEXT("ScreenTitle", "SURVEY STATION"))
-						.Font(FSUiStyle::HeadingFont(16))
-						.ColorAndOpacity(FSUiStyle::Phosphor)
-					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 16.f, 0.f)
-					[
-						FSUi::Note(LOCTEXT("MapControls", "Wheel to zoom, drag to pan, click to select."))
-					]
-					+ SHorizontalBox::Slot().AutoWidth()
-					[
-						FSUi::Button(LOCTEXT("Close", "Close"), FOnClicked::CreateLambda([this]()
-						{
-							OnClose.ExecuteIfBound();
-							return FReply::Handled();
-						}))
-					]
+					FSUi::TitleBar(LOCTEXT("ScreenTitle", "SURVEY STATION"), OnClose)
 				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 16.f, 0.f)
 					[
-						SidePanel(FilterPanelWidth, SNew(SFSMapFilterPanel).State(State))
+						FSUi::SidePanel(FSUi::FilterPanelWidth, SNew(SFSMapFilterPanel).State(State))
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f)
 					[
@@ -133,7 +92,7 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 					]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(16.f, 0.f, 0.f, 0.f)
 					[
-						SidePanel(StationPanelWidth,
+						FSUi::SidePanel(FSUi::InfoPanelWidth,
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot().AutoHeight()
 							[

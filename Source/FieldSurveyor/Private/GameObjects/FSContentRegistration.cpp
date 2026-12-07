@@ -7,6 +7,9 @@
 #include "GameObjects/FSSurveyStation.h"
 #include "GameObjects/FSSurveyStationDescriptor.h"
 #include "GameObjects/FSSurveyStationRecipe.h"
+#include "GameObjects/FSSurveyTablet.h"
+#include "GameObjects/FSSurveyTabletDescriptor.h"
+#include "GameObjects/FSSurveyTabletRecipe.h"
 #include "Unlocks/FGUnlockRecipe.h"
 
 namespace
@@ -20,6 +23,9 @@ void FFSContentRegistration::OnPostEngineInit()
 	AFSSurveyStation::ConfigureDefaults();
 	UFSSurveyStationDescriptor::ConfigureDefaults();
 	UFSSurveyStationRecipe::ConfigureDefaults();
+	AFSSurveyTablet::ConfigureDefaults();
+	UFSSurveyTabletDescriptor::ConfigureDefaults();
+	UFSSurveyTabletRecipe::ConfigureDefaults();
 	if (!GIsEditor)
 	{
 		AddToFieldResearch();
@@ -28,7 +34,7 @@ void FFSContentRegistration::OnPostEngineInit()
 
 TArray<TSubclassOf<UFGRecipe>> FFSContentRegistration::FieldResearchRecipes()
 {
-	return {UFSSurveyStationRecipe::StaticClass()};
+	return {UFSSurveyStationRecipe::StaticClass(), UFSSurveyTabletRecipe::StaticClass()};
 }
 
 void FFSContentRegistration::AddToFieldResearch()

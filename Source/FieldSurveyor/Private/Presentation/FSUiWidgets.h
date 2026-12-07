@@ -4,6 +4,10 @@
 #include "Presentation/FSUiStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
 // The survey screens' small building blocks, in the CRT theme.
@@ -42,4 +46,49 @@ namespace FSUi
 				SNew(STextBlock).Text(Text).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
 			];
 	}
+
+	// A panel beside the map, scrolling when it runs long.
+	inline TSharedRef<SWidget> SidePanel(float Width, const TSharedRef<SWidget>& Content)
+	{
+		return SNew(SBox)
+			.WidthOverride(Width)
+			[
+				SNew(SBorder)
+				.BorderImage(FSUiStyle::Fill())
+				.BorderBackgroundColor(FSUiStyle::Panel)
+				.Padding(14.f)
+				[
+					SNew(SScrollBox)
+					+ SScrollBox::Slot()
+					[
+						Content
+					]
+				]
+			];
+	}
+
+	// The screen's title, the map's controls, and a Close button.
+	inline TSharedRef<SWidget> TitleBar(const FText& Title, FSimpleDelegate OnClose)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(Title).Font(FSUiStyle::HeadingFont(16)).ColorAndOpacity(FSUiStyle::Phosphor)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 16.f, 0.f)
+			[
+				Note(NSLOCTEXT("FieldSurveyor", "MapControls", "Wheel to zoom, drag to pan, click to select."))
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				Button(NSLOCTEXT("FieldSurveyor", "Close", "Close"), FOnClicked::CreateLambda([OnClose]()
+				{
+					OnClose.ExecuteIfBound();
+					return FReply::Handled();
+				}))
+			];
+	}
+
+	inline constexpr float FilterPanelWidth = 270.f;
+	inline constexpr float InfoPanelWidth = 310.f;
 }
