@@ -31,6 +31,34 @@ namespace FSUi
 			];
 	}
 
+	// "Select all" and "Unselect all", above a list of toggles.
+	inline TSharedRef<SWidget> SelectAllRow(TFunction<void()> SelectAll, TFunction<void()> UnselectAll)
+	{
+		auto Small = [](const FText& Text, TFunction<void()> Act)
+		{
+			return SNew(SButton)
+				.ButtonStyle(&FSUiStyle::Button())
+				.HAlign(HAlign_Center)
+				.OnClicked_Lambda([Act]()
+				{
+					Act();
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock).Text(Text).Font(FSUiStyle::Font(9, true)).ColorAndOpacity(FSUiStyle::Phosphor)
+				];
+		};
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 3.f, 0.f)
+			[
+				Small(NSLOCTEXT("FieldSurveyor", "SelectAll", "Select all"), SelectAll)
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(3.f, 0.f, 0.f, 0.f)
+			[
+				Small(NSLOCTEXT("FieldSurveyor", "UnselectAll", "Unselect all"), UnselectAll)
+			];
+	}
+
 	// A line of small text that wraps, for hints and reasons.
 	inline TSharedRef<SWidget> Note(const TAttribute<FText>& Text, const TAttribute<FSlateColor>& Color = FSlateColor(FSUiStyle::Dim))
 	{

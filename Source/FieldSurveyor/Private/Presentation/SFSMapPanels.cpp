@@ -135,6 +135,11 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 				CountCell(LOCTEXT("PureShort", "P"), FSUiStyle::Pure)
 			]
 		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+		[
+			FSUi::SelectAllRow([Shared]() { Shared->Filter.Hidden.clear(); },
+			                   [Shared]() { Shared->Filter.Hidden = Shared->Scannable; })
+		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SFSResourceList)

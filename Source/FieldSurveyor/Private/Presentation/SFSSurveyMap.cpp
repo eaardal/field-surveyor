@@ -70,7 +70,7 @@ void SFSSurveyMap::Construct(const FArguments& InArgs)
 
 float SFSSurveyMap::MarkerSize(double Zoom)
 {
-	return FMath::Clamp(14.f * FMath::Sqrt(static_cast<float>(Zoom)), 14.f, 30.f);
+	return FMath::Clamp(21.f * FMath::Sqrt(static_cast<float>(Zoom)), 21.f, 45.f);
 }
 
 void SFSSurveyMap::Refresh(float DeltaSeconds)

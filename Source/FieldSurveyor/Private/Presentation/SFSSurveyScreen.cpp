@@ -232,7 +232,12 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeSweepPanel()
 		[
 			FSUi::Heading(LOCTEXT("SweepHeading", "SWEEP FOR"))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 6.f)
+		[
+			FSUi::SelectAllRow([Shared = State]() { Shared->SweepChoice = Shared->Scannable; },
+			                   [Shared = State]() { Shared->SweepChoice.clear(); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SFSResourceList)
 			.State(State)
