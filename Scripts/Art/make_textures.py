@@ -196,6 +196,70 @@ def labels():
     return albedo, mre
 
 
+def logo():
+    """The FICSIT wordmark for the hood's front: square-cut letters in the primary paint, so they
+    take the building's swatch, on dark steel, with a painted rule round the plate."""
+    x, y, w, h = A.REGIONS["logo"]
+    w, h = w * SS, h * SS
+    ink = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(ink)
+    d.rectangle([5 * SS, 5 * SS, w - 6 * SS, h - 6 * SS], outline=255, width=3 * SS)
+    tall = round(h * 0.56)
+    stroke = round(tall * 0.21)
+    cut = round(stroke * 0.8)       # the chamfer on a letter's turning corners
+    gap = round(tall * 0.17)
+    widths = {"F": 0.82, "I": stroke / tall, "C": 0.92, "S": 0.92, "T": 0.96}
+    word = "FICSIT"
+    total = sum(round(widths[c] * tall) for c in word) + gap * (len(word) - 1)
+    left, top = (w - total) // 2, (h - tall) // 2
+
+    def rect(x0, y0, x1, y1):
+        d.rectangle([left + x0, top + y0, left + x1 - 1, top + y1 - 1], fill=255)
+
+    def chamfer(cx, cy, dx, dy):
+        """Cuts the corner at (cx, cy); (dx, dy) points into the letter."""
+        cx, cy = left + cx, top + cy
+        d.polygon([(cx - dx, cy - dy), (cx + dx * cut, cy - dy), (cx - dx, cy + dy * cut)], fill=0)
+
+    middle = (tall - stroke) // 2
+    for c in word:
+        lw = round(widths[c] * tall)
+        if c == "F":
+            rect(0, 0, stroke, tall)
+            rect(0, 0, lw, stroke)
+            rect(0, middle, round(lw * 0.8), middle + stroke)
+        elif c == "I":
+            rect(0, 0, stroke, tall)
+        elif c == "C":
+            rect(0, 0, stroke, tall)
+            rect(0, 0, lw, stroke)
+            rect(0, tall - stroke, lw, tall)
+            chamfer(0, 0, 1, 1)
+            chamfer(0, tall, 1, -1)
+        elif c == "S":
+            rect(0, 0, lw, stroke)
+            rect(0, 0, stroke, middle + stroke)
+            rect(0, middle, lw, middle + stroke)
+            rect(lw - stroke, middle, lw, tall)
+            rect(0, tall - stroke, lw, tall)
+            chamfer(0, 0, 1, 1)
+            chamfer(lw, tall, -1, -1)
+        elif c == "T":
+            rect(0, 0, lw, stroke)
+            rect((lw - stroke) // 2, 0, (lw + stroke) // 2, tall)
+        left += lw + gap
+    paint = np.asarray(ink, np.float32) / 255.0
+    steel = np.asarray(A.CELLS["dark_steel"][0], np.float32)
+    albedo = steel + (W.PAINT_ALBEDO - steel) * paint[..., None]
+    masks = np.zeros((h, w, 3), np.float32)
+    masks[..., 0] = 255.0
+    masks[..., 1] = 255.0 * paint
+    mre = np.zeros((h, w, 3), np.float32)
+    mre[..., 0] = 220.0 * (1.0 - paint)
+    mre[..., 1] = 135.0 - 15.0 * paint
+    return albedo, masks, mre
+
+
 def paste(image, array, rect):
     x, y, w, h = rect
     small = Image.fromarray(np.clip(array, 0, 255).round().astype(np.uint8), "RGB").resize((w, h), Image.LANCZOS)
@@ -224,6 +288,9 @@ def main(out_dir):
     colour, surface = labels()
     paste(albedo, colour, A.REGIONS["labels"])
     paste(mre, surface, A.REGIONS["labels"])
+    colour, paint, surface = logo()
+    for image, layer in ((albedo, colour), (masks, paint), (mre, surface)):
+        paste(image, layer, A.REGIONS["logo"])
 
     for name, (colour, mask, surface) in A.CELLS.items():
         x, y, w, h = A.cell_rect(name)

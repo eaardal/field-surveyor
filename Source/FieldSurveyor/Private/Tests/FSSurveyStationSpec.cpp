@@ -3,6 +3,7 @@
 #include "GameObjects/FSSurveyStation.h"
 
 #include "Buildables/FGBuildableSpaceElevator.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "FGPowerConnectionComponent.h"
@@ -86,6 +87,52 @@ void FFSSurveyStationSpec::Define()
 			TestTrue(TEXT("power socket within the cabinet's back"), At.X < 60.0);
 		}
 		TestTrue(TEXT("clearance"), Station->mClearanceData.Num() == 1 && Station->mClearanceData[0].ClearanceBox.IsValid);
+	});
+
+	It("stands beside another 2 m away: its clearance and its art within 1 m either side", [this]()
+	{
+		if (!TestEqual(TEXT("one clearance box"), Station->mClearanceData.Num(), 1))
+		{
+			return;
+		}
+		const FBox Clearance = Station->mClearanceData[0].ClearanceBox;
+		TestTrue(TEXT("clearance under 1 m either side"), Clearance.Min.Y > -100.0 && Clearance.Max.Y < 100.0);
+		// Within a millimetre: the art's floor imports a hair below 0.
+		const FBox Art = Station->CabinetMesh->GetStaticMesh()->GetBoundingBox();
+		const FBox Roomy = Clearance.ExpandBy(0.1);
+		AddInfo(FString::Printf(TEXT("art %s, clearance %s"), *Art.ToString(), *Clearance.ToString()));
+		TestTrue(TEXT("the art within its clearance"), Roomy.IsInsideOrOn(Art.Min) && Roomy.IsInsideOrOn(Art.Max));
+	});
+
+	It("lights the screen and board from under its hood, and its front from under the board, while it has power", [this]()
+	{
+		auto LensOf = [this]()
+		{
+			const int32 Slot = Station->CabinetMesh->GetMaterialIndex(TEXT("MI_FSLampOff"));
+			const UMaterialInterface* Material = Slot != INDEX_NONE ? Station->CabinetMesh->GetMaterial(Slot) : nullptr;
+			return Material ? Material->GetPathName() : FString();
+		};
+		Station->UpdateLamps();
+		TestFalse(TEXT("off without power"), Station->AreWorkLightsOn());
+		TestFalse(TEXT("the hood's spot light off"), Station->HoodLight->GetVisibleFlag());
+		TestFalse(TEXT("the board's spot light off"), Station->DeskLight->GetVisibleFlag());
+		TestEqual(TEXT("their lenses off"), LensOf(), LampMaterial(TEXT("MI_FSLampOff")));
+
+		Station->mHasPower = true;
+		Station->UpdateLamps();
+		TestTrue(TEXT("on with power"), Station->AreWorkLightsOn());
+		TestTrue(TEXT("the hood's spot light on"), Station->HoodLight->GetVisibleFlag());
+		TestTrue(TEXT("the board's spot light on"), Station->DeskLight->GetVisibleFlag());
+		TestEqual(TEXT("their lenses lit"), LensOf(), LampMaterial(TEXT("MI_FSWorkLight")));
+		TestTrue(TEXT("the hood's shines down"), Station->HoodLight->GetComponentRotation().Vector().Z < -0.9);
+		TestTrue(TEXT("the board's shines down"), Station->DeskLight->GetComponentRotation().Vector().Z < -0.9);
+		TestTrue(TEXT("the hood's over the screen"), Station->HoodLight->GetRelativeLocation().Z > 139.0 * 1.5 + 55.0 / 2 * 1.5);
+		TestTrue(TEXT("the board's under it"), Station->DeskLight->GetRelativeLocation().Z < 92.0 * 1.5);
+
+		Station->mHasPower = false;
+		Station->UpdateLamps();
+		TestFalse(TEXT("off again when the power goes"), Station->HoodLight->GetVisibleFlag());
+		TestEqual(TEXT("its lenses off again"), LensOf(), LampMaterial(TEXT("MI_FSLampOff")));
 	});
 
 	It("sets a lamp a tile on its control board in the art's grid, A1 at the user's left by the screen", [this]()

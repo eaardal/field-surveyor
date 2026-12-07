@@ -9,7 +9,7 @@ every model, on instances of the game's own paintable material, so no shader of 
 - Normal: OpenGL style (green up); the Unreal import flips green for the engine.
 
 Regions are drawn pictures: the station's radar scope, the tablet's screen, the front panel's
-stencilled labels. Surfaces are worn materials that parts map onto by projection. Cells are flat
+stencilled labels, the FICSIT wordmark. Surfaces are worn materials that parts map onto by projection. Cells are flat
 colours that small parts map into whole. Pixel rectangles are (x, y, width, height) with y down,
 in an image of SIZE pixels. uv() turns a pixel point into Blender's UV (v up).
 """
@@ -25,6 +25,7 @@ REGIONS = {
     "scope": (0, 0, 512, 512),           # the station's round radar scope, filling the square
     "tablet_screen": (512, 0, 512, 384), # the tablet's 4:3 screen: a corner of the Survey Map
     "labels": (1024, 0, 512, 192),       # three stencilled labels, one under the other
+    "logo": (0, 1088, 768, 192),         # the FICSIT wordmark on the hood's front, 4:1
 }
 LABELS = ("COUPONS", "POWER", "PRINT")
 

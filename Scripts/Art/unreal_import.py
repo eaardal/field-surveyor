@@ -27,10 +27,12 @@ ROOT = "/FieldSurveyor/Art"
 PAINTABLE = "/Game/FactoryGame/Buildable/Factory/Barrier/Material/MI_Barrier_01"
 PAINTABLE_GLOW = "/Game/FactoryGame/Buildable/Factory/BlueprintDesigner/Material/MI_BlueprintDesigner_Computer_01"
 # The glow colours, linear: the Survey Map's phosphor green (FSUiStyle::Phosphor) and lamp amber;
-# the status beacon's red; black for a lamp that is off.
+# the status beacon's red; the work lights' warm white; black for a lamp that is off.
 PHOSPHOR = unreal.LinearColor(0.15, 1.0, 0.27, 1.0)
 AMBER = unreal.LinearColor(1.0, 0.48, 0.05, 1.0)
 RED = unreal.LinearColor(1.0, 0.06, 0.03, 1.0)
+# The work lights' warm white (blender_build.py's WORK_LIGHT; C++ WorkLightColour).
+WARM = unreal.LinearColor(1.0, 0.76, 0.44, 1.0)
 DARK = unreal.LinearColor(0.0, 0.0, 0.0, 1.0)
 
 assets = unreal.AssetToolsHelpers.get_asset_tools()
@@ -175,6 +177,8 @@ def main():
         "MI_FSLampOff": material_instance("MI_FSLampOff", PAINTABLE_GLOW, textures, {"Emissive Color": DARK}),
     }
     material_instance("MI_FSLampRed", PAINTABLE_GLOW, textures, {"Emissive Color": RED})
+    # The station's work lights' lenses, lit while it has power.
+    material_instance("MI_FSWorkLight", PAINTABLE_GLOW, textures, {"Emissive Color": WARM})
     mesh("SM_FSSurveyStation", slots, lods=((1.0, 1.0), (0.5, 0.35), (0.2, 0.12)))
     mesh("SM_FSSurveyDish", slots, lods=((1.0, 1.0), (0.5, 0.3)))
     mesh("SM_FSSurveyLamp", slots)

@@ -15,6 +15,7 @@
 
 class UFGInventoryComponent;
 class UFGPowerConnectionComponent;
+class USpotLightComponent;
 class UStaticMeshComponent;
 
 // The Survey Station: a radar cabinet with a dish on top. Its use key opens the Survey Map. It
@@ -22,7 +23,8 @@ class UStaticMeshComponent;
 // button, from what they carry. It keeps every charted tile up: 1 MW at rest and 5 MW for every
 // charted tile, and 100 MW more while a sweep's arm turns (Domain::StationDrawMW). Its control
 // board has a lamp for each of the 6 x 6 tiles, lit while the tile is charted, and its roof a
-// status beacon (Domain::StationStatusLight).
+// status beacon (Domain::StationStatusLight). With power, work lights under the hood and under the
+// control board shine down on the screen, the board and the front's slots.
 //
 // Builds before payment at the button kept a player's credit in the station: what one still
 // holds (counts, saved and replicated with the building) is taken back from its screen, or
@@ -93,6 +95,8 @@ public:
 	static FTransform TileLampTransform(FieldSurveyor::Domain::Tile Tile);
 	bool IsTileLampLit(FieldSurveyor::Domain::Tile Tile) const;
 	FieldSurveyor::Domain::StatusLight StatusLight() const { return ShownStatus; }
+	// The work lights under the hood and under the control board: on while the station has power.
+	bool AreWorkLightsOn() const { return bWorkLightsOn; }
 	// Lights the lamps as things are now; a timer does it ten times a second.
 	void UpdateLamps();
 	// Fires when the credit, the Print tray or the sweep change, on the server and on clients.
@@ -134,6 +138,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Survey Station")
 	TObjectPtr<UStaticMeshComponent> StatusLamp;
 
+	// Shine down from the work lights' lenses: on the screen and the board, and on the front.
+	UPROPERTY(VisibleAnywhere, Category = "Survey Station")
+	TObjectPtr<USpotLightComponent> HoodLight;
+	UPROPERTY(VisibleAnywhere, Category = "Survey Station")
+	TObjectPtr<USpotLightComponent> DeskLight;
+
 	UPROPERTY(SaveGame, ReplicatedUsing = OnRep_Slots)
 	int32 mCoupons = 0;
 	UPROPERTY(SaveGame, ReplicatedUsing = OnRep_Slots)
@@ -167,6 +177,8 @@ private:
 	void TurnDish();
 	// On the server: sets the power grid's draw to what the station needs now.
 	void UpdatePowerDraw();
+	// Turns the work lights' spot lights and lenses on or off.
+	void LightWorkLights(bool bOn);
 
 	FTimerHandle DishTimer;
 	FTimerHandle PowerTimer;
@@ -175,4 +187,5 @@ private:
 	uint64 LitTiles = 0;
 	FieldSurveyor::Domain::StatusLight ShownStatus = FieldSurveyor::Domain::StatusLight::Off;
 	bool bLampsLit = false;
+	bool bWorkLightsOn = false;
 };

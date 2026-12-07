@@ -482,9 +482,12 @@ def assemble(name, parts, collision=(), scale=1.0):
 # An upright cabinet like an arcade machine, its user at -X. The side panels carry the arcade
 # profile: the control board juts out at waist height, the round screen above it leans back under
 # a hood. The numbers below are design units: the model is built at them, then scaled evenly by
-# SCALE, 1.5, so it stands 2.85 m tall, 2 m wide and 1.2 m deep (C++: ArtScale, CabinetSize).
+# SCALE, 1.5, so it stands 2.85 m tall, 1.98 m wide and 1.2 m deep (C++: ArtScale, CabinetSize).
 SCALE = 1.5
-HALF_W = 100.0 / SCALE         # 2 m wide in the end
+# Nothing reaches past the roof trim's sides, 0.99 m out, so two stations stand side by side 2 m
+# apart (C++: ClearanceBox).
+OUTER = 99.0 / SCALE
+HALF_W = OUTER - 0.6           # the side panels' outer faces, under the trim
 PANEL = 2.5                    # side panel thickness
 INNER = HALF_W - PANEL         # the body between the panels
 FRONT, BACK = -40.0, 40.0
@@ -500,6 +503,16 @@ KICK = 8.0                     # the recessed plinth's height
 SIDE_PROFILE = [(FRONT, 0.0), (BACK, 0.0), (BACK, TOP), (HOOD_X, TOP), (HOOD_X, HOOD_BOTTOM),
                 (SCREEN_TOP.x, SCREEN_TOP.z), (SCREEN_BOTTOM.x, SCREEN_BOTTOM.z), (PANEL_X, PANEL_FRONT_TOP),
                 (PANEL_X, PANEL_FRONT_BOTTOM), (FRONT, PANEL_UNDER)]
+
+# The FICSIT wordmark's width on the hood's front, a quarter as tall.
+LOGO_W = 56.0
+
+# The work lights: a strip under the hood, shining down on the screen and the board, and one under
+# the board, shining down on the front's slots (C++: HoodLightAt, DeskLightAt, and where each aims,
+# HOOD_LIGHT_AIM and DESK_LIGHT_AIM). Each is a housing WORK_LIGHT_HALF either side of the middle,
+# standing HOUSING off its panel; the game lights its lens with power and sets a spot light under it.
+WORK_LIGHT_HALF = 48.0
+HOUSING = 1.6
 
 # The round CRT, centred on the leaning screen face (C++: ScreenDiameter, ScreenHeight).
 SCREEN_RADIUS = 27.5
@@ -525,6 +538,20 @@ BEACON_AT = Vector((HOOD_X + 9.0, 54.0, TOP + CAP + 3.0))
 # The lamp's lens: LAMP_RADIUS across its foot, LAMP_HEIGHT tall.
 LAMP_RADIUS = 1.2
 LAMP_HEIGHT = 1.0
+
+
+def underside(front, back, t):
+    """A point t of the way from a downward panel's front edge (x, z) to its back edge, and the
+    panel's outward normal: down, and a little towards the user."""
+    front, back = Vector((front[0], 0, front[1])), Vector((back[0], 0, back[1]))
+    d = (back - front).normalized()
+    return front.lerp(back, t), Vector((d.z, 0, -d.x))
+
+
+HOOD_LIGHT = underside((HOOD_X + 0.8, HOOD_BOTTOM), (SCREEN_TOP.x, SCREEN_TOP.z), 0.45)
+DESK_LIGHT = underside((PANEL_X + 0.8, PANEL_FRONT_BOTTOM), (FRONT + 1, PANEL_UNDER), 0.5)
+HOOD_LIGHT_AIM = Vector(((SCREEN_BOTTOM.x + 1 + PANEL_X + 0.8) / 2, 0, (SCREEN_BOTTOM.z + PANEL_FRONT_TOP) / 2))
+DESK_LIGHT_AIM = Vector((FRONT + 1, 0, 50.0))
 
 
 def screen_facing():
@@ -563,8 +590,34 @@ def cabinet_body():
     # The hood over the screen, and the trim on top.
     parts.append(side_prism([(SCREEN_TOP.x, SCREEN_TOP.z), (HOOD_X + 0.8, HOOD_BOTTOM), (HOOD_X + 0.8, TOP - 0.5),
                              (SCREEN_TOP.x, TOP - 0.5)], -INNER, INNER, "painted_secondary", 0.6))
-    parts.append(block((HOOD_X - 0.8, -HALF_W - 0.6, TOP), (BACK + 0.6, HALF_W + 0.6, TOP + CAP), "dark_steel", 0.6))
+    parts.append(block((HOOD_X - 0.8, -OUTER, TOP), (BACK + 0.6, OUTER, TOP + CAP), "dark_steel", 0.6))
+    # The FICSIT wordmark on the hood's front.
+    parts.append(decal((HOOD_X + 0.8, 0, (HOOD_BOTTOM + TOP) / 2), (-1, 0, 0), LOGO_W, LOGO_W / 4, A.REGIONS["logo"]))
     return parts
+
+
+def work_light(at, n):
+    """A long steel housing across a panel's underside, its frosted lens on LAMP_OFF."""
+    d = Vector((0, 1, 0))
+    parts = [bar(at - d * WORK_LIGHT_HALF + n * HOUSING / 2, at + d * WORK_LIGHT_HALF + n * HOUSING / 2, 5.0, HOUSING,
+                 "dark_steel", up=n, bevel=0.4)]
+    length = 2 * WORK_LIGHT_HALF - 3.0
+    p0 = at - d * length / 2 + n * (HOUSING + 0.2)
+    lens = box((length, 2.8, 0.6), (length / 2, 0, 0), "lamp_lens", 0.2, slot=LAMP_OFF)
+    parts.append(lens.transform(frame_along(p0, p0 + d * length, n)))
+    for side in (-1, 1):
+        parts.append(bolt(at + d * side * (WORK_LIGHT_HALF - 1.5) + n * HOUSING, n, 1.1))
+    return parts
+
+
+def work_lights():
+    return work_light(*HOOD_LIGHT) + work_light(*DESK_LIGHT)
+
+
+def light_source(light):
+    """Where the game's spot light sits for a work light: just off its lens."""
+    at, n = light
+    return at + n * (HOUSING + 0.8)
 
 
 def slope():
@@ -813,7 +866,8 @@ def wire_ring(centre, radius, thickness, segments=24):
 
 
 def survey_station():
-    parts = cabinet_body() + screen_parts() + control_parts() + front_parts() + back_parts() + top_parts()
+    parts = (cabinet_body() + screen_parts() + control_parts() + front_parts() + back_parts() + top_parts()
+             + work_lights())
     collision = (((FRONT, -HALF_W, 0), (BACK, HALF_W, TOP + CAP)),
                  ((PANEL_X, -HALF_W, PANEL_UNDER), (FRONT, HALF_W, SCREEN_BOTTOM.z)),
                  ((HOOD_X, -HALF_W, HOOD_BOTTOM), (FRONT, HALF_W, TOP + CAP)))
@@ -830,6 +884,10 @@ def survey_lamp(lit=False):
     if lit:
         made[0].data.materials[LAMP_OFF] = lit_material(A.PHOSPHOR)
     return made
+
+
+# The work lights' warm white (C++: WorkLightColour), for the renders.
+WORK_LIGHT = (255, 226, 178)
 
 
 def lit_material(colour):
@@ -1043,6 +1101,11 @@ def main():
     for name, objects in models.items():
         export(objects, os.path.join(OUT, name + ".fbx"))
         report(name, objects)
+    for name, light, aim in (("hood", HOOD_LIGHT, HOOD_LIGHT_AIM), ("desk", DESK_LIGHT, DESK_LIGHT_AIM)):
+        source = light_source(light)
+        facing = (aim - source).normalized()
+        print("FS_MODEL work light %s at=(%.2f, %.2f, %.2f) facing=(%.4f, %.4f, %.4f)" % (
+            name, *(source * SCALE), *facing))
     for column, row in ((0, 0), (5, 5)):
         at, n = tile_lamp_at(column, row)
         print("FS_MODEL tile lamp %d,%d at=(%.2f, %.2f, %.2f) facing=(%.3f, %.3f, %.3f)" % (
@@ -1063,6 +1126,8 @@ def main():
             lamp.rotation_euler = n.to_track_quat("Z", "Y").to_euler()
             scene.collection.objects.link(lamp)
             station.append(lamp)
+    # Its work lights lit, as the game lights them with power.
+    models["SM_FSSurveyStation"][0].data.materials[LAMP_OFF] = lit_material(WORK_LIGHT)
     beacon = lit_lamp.copy()
     beacon.location = BEACON_AT * SCALE
     beacon.scale = BEACON_SCALE
@@ -1088,6 +1153,11 @@ def main():
               frame=(Vector((-40, 0, 50)) * SCALE, 60 * SCALE))
         shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Top.png"), 768, 220, 25,
               frame=(Vector((0, 0, 215)) * SCALE, 85 * SCALE))
+        # The work lights, from below.
+        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Lights.png"), 768, 200, -12,
+              frame=(Vector((-45, 0, 130)) * SCALE, 65 * SCALE))
+        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Logo.png"), 768, 185, 5,
+              frame=(Vector((-46, 0, 181)) * SCALE, 36 * SCALE))
         # The back, with the power connector on the roof.
         shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Back.png"), 768, 25, 30,
               frame=(Vector((30, 0, 175)) * SCALE, 45 * SCALE))

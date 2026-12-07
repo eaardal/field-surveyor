@@ -6,8 +6,8 @@ Each surface is drawn as float arrays: albedo, AOMasks and MRE (0-255, three cha
 height field, which make_textures.py turns into the normal map. Noise is seeded by the surface's
 name, so every build draws the same pixels.
 
-Copied from Field Architect's Scripts/Art/fa_wear.py, so both mods' buildings wear alike; only the
-maker's plate differs, and the surfaces Field Surveyor has no use for are left out.
+Copied from Field Architect's Scripts/Art/fa_wear.py; the maker's plate and WEAR differ, and the
+surfaces Field Surveyor has no use for are left out.
 """
 import math
 import zlib
@@ -16,8 +16,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 # How worn everything is: chips, scratches, scuffs, grime and rust all scale with it. 1 was the
-# first pass, judged too much in the game (2026-12-04).
-WEAR = 0.35
+# first pass, judged too much in the game (2026-12-04); 0.35 still scuffed the big side panels too
+# much (2026-12-07). Field Architect's buildings wear more.
+WEAR = 0.10
 
 PAINT_ALBEDO = 180.0          # under the swatch colour: the same grey as the flat painted cells
 PRIMER = (98.0, 86.0, 76.0)   # where paint has flaked to its undercoat

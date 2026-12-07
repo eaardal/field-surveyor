@@ -1,5 +1,6 @@
 #include "GameObjects/FSSurveyStation.h"
 
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -45,7 +46,7 @@ namespace
 	// roof, at the back. These mirror the art's numbers (blender_build.py's "C++" marks), which it builds at
 	// two thirds of these and scales by ArtScale.
 	constexpr double ArtScale = 1.5;
-	const FVector CabinetSize(120.0, 200.0, 285.0);
+	const FVector CabinetSize(120.0, 198.0, 285.0);
 	constexpr double ScreenHeight = 139.0 * ArtScale;
 	constexpr double ScreenDiameter = 55.0 * ArtScale;
 	constexpr double DishDiameter = 64.0 * ArtScale;
@@ -55,8 +56,9 @@ namespace
 	// station can stand with its back to a wall.
 	const FVector PowerSocket(35.0 * ArtScale, 0.0, 201.5 * ArtScale);
 	// The control board juts out to -83 at the front, the back panels' bolts to 63; the dish
-	// reaches 83 above its pivot, past the whip antennas.
-	const FBox ClearanceBox(FVector(-83.0, -101.0, 0.0), FVector(63.0, 101.0, 386.0));
+	// reaches 83 above its pivot, past the whip antennas. The roof trim's sides reach 99 (OUTER):
+	// two stations side by side 2 m apart leave a centimetre between their clearances.
+	const FBox ClearanceBox(FVector(-83.0, -99.5, 0.0), FVector(63.0, 99.5, 386.0));
 
 	// The control board's slope, from the screen's foot down to its front edge (slope()), and the
 	// tile lamps on it (TILE_LAMPS): GridPitch apart, GridRise above the slope.
@@ -68,6 +70,19 @@ namespace
 	// tall dome (BEACON_AT, BEACON_SCALE). Unreal's Y is the art's turned round.
 	const FVector StatusLampAt = FVector(-37.0, -54.0, 195.5) * ArtScale;
 	const FVector StatusLampScale(4.5, 4.5, 8.0);
+	// The work lights under the hood and under the control board, just off their lenses (the art
+	// prints these as "FS_MODEL work light"), aimed at the board's middle and at the front's slots.
+	// Unitless, as the game's own flashlight is (2.8, reaching 80 m); these light what is within a
+	// metre or two. Their lenses are the cabinet's MI_FSLampOff slot, lit with MI_FSWorkLight.
+	const FVector HoodLightAt(-56.47, 0.0, 251.15);
+	const FVector HoodLightFacing(-0.0767, 0.0, -0.9971);
+	const FVector DeskLightAt(-70.55, 0.0, 130.18);
+	const FVector DeskLightFacing(0.2134, 0.0, -0.9770);
+	const FColor WorkLightColour(255, 226, 178);
+	const TCHAR* const WorkLightLensSlot = TEXT("MI_FSLampOff");
+	const TCHAR* const WorkLightArt = TEXT("/FieldSurveyor/Art/Materials/MI_FSWorkLight.MI_FSWorkLight");
+	UMaterialInterface* WorkLightMaterial = nullptr;
+
 	// The stand-in sphere, 1 m across, shrunk to a lamp's lens.
 	constexpr double StandInLampScale = 0.036;
 
@@ -88,6 +103,27 @@ namespace
 		Lamp->SetGenerateOverlapEvents(false);
 		Lamp->SetCastShadow(false);
 		return Lamp;
+	}
+
+	USpotLightComponent* MakeWorkLight(AFSSurveyStation* Station, USceneComponent* Root, const FName Name,
+	                                   const FVector& At, const FVector& Facing, float Intensity, float Reach,
+	                                   float OuterCone)
+	{
+		USpotLightComponent* Light = Station->CreateDefaultSubobject<USpotLightComponent>(Name);
+		Light->SetupAttachment(Root);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetRelativeLocationAndRotation(At, Facing.Rotation());
+		Light->IntensityUnits = ELightUnits::Unitless;
+		Light->Intensity = Intensity;
+		Light->AttenuationRadius = Reach;
+		Light->OuterConeAngle = OuterCone;
+		Light->InnerConeAngle = OuterCone / 2.f;
+		Light->LightColor = WorkLightColour;
+		Light->CastShadows = false;
+		Light->VolumetricScatteringIntensity = 0.f;
+		// Off until the station has power (UpdateLamps).
+		Light->SetVisibleFlag(false);
+		return Light;
 	}
 
 	void LightLamp(UStaticMeshComponent* Lamp, Domain::StatusLight Light)
@@ -147,6 +183,8 @@ AFSSurveyStation::AFSSurveyStation()
 	StatusLamp = MakeLamp(this, Root, TEXT("StatusLamp"));
 	StatusLamp->SetRelativeLocation(StatusLampAt);
 	StatusLamp->SetRelativeScale3D(StatusLampScale);
+	HoodLight = MakeWorkLight(this, Root, TEXT("HoodLight"), HoodLightAt, HoodLightFacing, 0.2f, 220.f, 50.f);
+	DeskLight = MakeWorkLight(this, Root, TEXT("DeskLight"), DeskLightAt, DeskLightFacing, 0.06f, 160.f, 60.f);
 
 	mDisplayName = LOCTEXT("SurveyStationName", "Survey Station");
 	mDescription = LOCTEXT("SurveyStationDescription",
@@ -191,6 +229,7 @@ void AFSSurveyStation::ConfigureDefaults()
 	{
 		StationLampMaterials[Light] = FSArt::LoadOwnOr<UMaterialInterface>(LampMaterialArt[Light], nullptr);
 	}
+	WorkLightMaterial = FSArt::LoadOwnOr<UMaterialInterface>(WorkLightArt, nullptr);
 	// A lamp's lens has its foot at its origin; the stand-in sphere is centred on its own.
 	UStaticMesh* Lamp = FSArt::LoadOwnOr<UStaticMesh>(LampArt, nullptr);
 	UStaticMesh* LampShape = Lamp ? Lamp : FSArt::Load<UStaticMesh>(SpherePath);
@@ -461,9 +500,31 @@ void AFSSurveyStation::UpdateLamps()
 	{
 		LightLamp(StatusLamp, Status);
 	}
+	if (!bLampsLit || bPowered != bWorkLightsOn)
+	{
+		LightWorkLights(bPowered);
+	}
 	LitTiles = Lit;
 	ShownStatus = Status;
 	bLampsLit = true;
+}
+
+void AFSSurveyStation::LightWorkLights(bool bOn)
+{
+	bWorkLightsOn = bOn;
+	for (USpotLightComponent* Light : {HoodLight.Get(), DeskLight.Get()})
+	{
+		if (Light)
+		{
+			Light->SetVisibility(bOn);
+		}
+	}
+	UMaterialInterface* Lens = bOn ? WorkLightMaterial : StationLampMaterials[static_cast<int32>(Domain::StatusLight::Off)];
+	const int32 Slot = CabinetMesh ? CabinetMesh->GetMaterialIndex(WorkLightLensSlot) : INDEX_NONE;
+	if (Lens && Slot != INDEX_NONE)
+	{
+		CabinetMesh->SetMaterial(Slot, Lens);
+	}
 }
 
 double AFSSurveyStation::NowSeconds() const
