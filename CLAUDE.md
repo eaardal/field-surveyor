@@ -29,6 +29,9 @@ link between the mods is that session's work: write it a spec instead.
   adapters and presentation, depending on FactoryGame, SML and FieldSurveyorCore.
   `Infrastructure/FSWorldReader` reads the world: nodes, wells and geysers, the Space Elevator,
   the map's bounds, and what the player can sweep for.
+  `Survey/AFSSurveySubsystem` is the save's survey (charted tiles, pins, recent sweeps): spawned
+  on the server, replicated to every client, changed only on the server. Clients ask through
+  their `UFSSurveyRemote`, which `UFSGameInstanceModule` registers.
   `UFSGameWorldModule` is its root game world module (`bRootModule = true`), which SML finds and
   which holds the mod's subsystems.
 - This mod's starter project: `~/dev/git/satisfactorymodding/SML-Surveyor`, a

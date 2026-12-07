@@ -40,5 +40,8 @@ public class FieldSurveyor : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {"FactoryGame", "SML"});
 		// The pure C++ core: Domain and Application.
 		PublicDependencyModuleNames.Add("FieldSurveyorCore");
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"ReplicationGraph", // the survey is relevant to every player (UFGReplicationGraph)
+		});
 	}
 }

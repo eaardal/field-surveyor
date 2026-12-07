@@ -1,0 +1,174 @@
+// The survey subsystem: charting, sweeps, pins, the records the save and the clients get.
+
+#include "Survey/FSSurveySubsystem.h"
+
+#include "Buildables/FGBuildableSpaceElevator.h"
+#include "Engine/World.h"
+#include "Infrastructure/FSWorldReader.h"
+#include "Misc/AutomationTest.h"
+#include "Resources/FGResourceNode.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+using namespace FieldSurveyor;
+
+namespace
+{
+	// A station's slots as counts.
+	class FFSCountingCredit final : public Application::StationCredit
+	{
+	public:
+		int32 CouponCount = 0;
+		Domain::PowerSlotContents Power;
+
+		int Coupons() const override { return CouponCount; }
+		void TakeCoupons(int Count) override { CouponCount -= Count; }
+		Domain::PowerSlotContents PowerItems() const override { return Power; }
+		void TakePowerItem(Domain::PowerItem Item) override
+		{
+			if (Item == Domain::PowerItem::BlueSlug)
+			{
+				--Power.BlueSlugs;
+			}
+		}
+	};
+
+	const Domain::ResourceId Iron{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"};
+	const Domain::NodeId NodeA{"Persistent_Level:PersistentLevel.BP_ResourceNode1"};
+	const Domain::PinTarget PlatesIron{Domain::FlowsheetId{"plates"}, Domain::SourceNodeId{"source-iron"}};
+}
+
+BEGIN_DEFINE_SPEC(FFSSurveySubsystemSpec, "FieldSurveyor.SurveySubsystem",
+                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	UWorld* World = nullptr;
+	AFSSurveySubsystem* Survey = nullptr;
+END_DEFINE_SPEC(FFSSurveySubsystemSpec)
+
+void FFSSurveySubsystemSpec::Define()
+{
+	BeforeEach([this]()
+	{
+		World = UWorld::CreateWorld(EWorldType::Game, false);
+		Survey = World->SpawnActor<AFSSurveySubsystem>();
+	});
+	AfterEach([this]() { World->DestroyWorld(false); });
+
+	It("is found in its world", [this]()
+	{
+		TestTrue(TEXT("found"), AFSSurveySubsystem::Get(World) == Survey);
+	});
+
+	It("charts a tile for the tile price from the station's Coupon slot", [this]()
+	{
+		FFSCountingCredit Credit;
+		Credit.CouponCount = 7;
+		TestTrue(TEXT("charted"), Survey->ChartTile(*Domain::Tile::At(2, 3), Credit) == Application::ChartResult::Charted);
+		TestTrue(TEXT("the tile is charted"), Survey->Charted().IsCharted(*Domain::Tile::At(2, 3)));
+		TestEqual(TEXT("5 coupons taken"), Credit.CouponCount, 2);
+		TestEqual(TEXT("one bit in the saved mask"), Survey->mChartedTiles, static_cast<int64>(1) << 20);
+	});
+
+	It("keeps charted tiles and pins in the records the save keeps", [this]()
+	{
+		FFSCountingCredit Credit;
+		Credit.CouponCount = 5;
+		(void)Survey->ChartTile(*Domain::Tile::At(0, 0), Credit);
+		TestTrue(TEXT("pinned"), Survey->PinNode(NodeA, PlatesIron) == Domain::PinResult::Pinned);
+		if (!TestEqual(TEXT("one pin record"), Survey->mPins.Num(), 1))
+		{
+			return;
+		}
+		TestEqual(TEXT("the node's path"), Survey->mPins[0].Node, FString(UTF8_TO_TCHAR(NodeA.Value().c_str())));
+
+		// A save loaded into a new subsystem.
+		AFSSurveySubsystem* Loaded = World->SpawnActor<AFSSurveySubsystem>();
+		Loaded->mChartedTiles = Survey->mChartedTiles;
+		Loaded->mPins = Survey->mPins;
+		Loaded->mPinRevision = Survey->mPinRevision;
+		Loaded->PostLoadGame_Implementation(0, 0);
+		TestTrue(TEXT("tile still charted"), Loaded->Charted().IsCharted(*Domain::Tile::At(0, 0)));
+		TestTrue(TEXT("pin still there"), Loaded->Pins().TargetOf(NodeA) == PlatesIron);
+		(void)Loaded->Unpin(NodeA);
+		TestTrue(TEXT("the revision counts on from the save's"), Loaded->PinRevision() > Survey->PinRevision());
+	});
+
+	It("counts the pin revision on with every pin change, and only then", [this]()
+	{
+		const int64 Start = Survey->PinRevision();
+		(void)Survey->PinNode(NodeA, PlatesIron);
+		(void)Survey->PinNode(NodeA, PlatesIron);
+		TestEqual(TEXT("one change"), Survey->PinRevision(), Start + 1);
+		(void)Survey->Unpin(NodeA);
+		TestEqual(TEXT("two changes"), Survey->PinRevision(), Start + 2);
+	});
+
+	It("tells everyone of a sweep from the Space Elevator, and forgets it once its blips fade", [this]()
+	{
+		Survey->UseScannable(Domain::ResourceSet{Iron});
+		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(100.0, 200.0, 0.0)));
+		FFSCountingCredit Credit;
+		Credit.Power.BlueSlugs = 1;
+		const Application::SweepConditions Conditions{.Uplink = Survey->Uplink(), .HasPower = true};
+
+		const Application::SweepOutcome Outcome = Survey->StartSweep({Iron}, Conditions, Credit);
+		TestTrue(TEXT("started"), Outcome.Result == Application::SweepResult::Started);
+		TestEqual(TEXT("the slug spent"), Credit.Power.BlueSlugs, 0);
+		const std::vector<Domain::Sweep> Sweeps = Survey->Sweeps();
+		if (!TestEqual(TEXT("one sweep"), static_cast<int32>(Sweeps.size()), 1))
+		{
+			return;
+		}
+		TestTrue(TEXT("for iron"), Sweeps[0].Covers(Iron));
+		TestTrue(TEXT("from the elevator"), Sweeps[0].Origin == Domain::WorldPoint{100.0, 200.0});
+
+		Survey->mSweeps[0].StartSeconds = Survey->NowSeconds() - 41.0;
+		Survey->Tick5s();
+		TestEqual(TEXT("forgotten"), Survey->mSweeps.Num(), 0);
+	});
+
+	It("refuses a sweep for what cannot be swept for, taking nothing", [this]()
+	{
+		Survey->UseScannable(Domain::ResourceSet{});
+		FFSCountingCredit Credit;
+		Credit.Power.BlueSlugs = 1;
+		const Application::SweepOutcome Outcome =
+			Survey->StartSweep({Iron}, Application::SweepConditions{.Uplink = Domain::WorldPoint{}, .HasPower = true}, Credit);
+		TestTrue(TEXT("not scannable"), Outcome.Result == Application::SweepResult::NotScannable);
+		TestEqual(TEXT("nothing taken"), Credit.Power.BlueSlugs, 1);
+		TestEqual(TEXT("no sweep"), Survey->mSweeps.Num(), 0);
+	});
+
+	It("publishes claimed state as one bit per node, in id order", [this]()
+	{
+		UClass* NodeClass = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
+		UClass* IronClass = LoadClass<UObject>(nullptr, TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"));
+		if (!TestNotNull(TEXT("node Blueprint"), NodeClass))
+		{
+			return;
+		}
+		for (int32 Index = 0; Index < 9; ++Index)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AFGResourceNode* Node = World->SpawnActor<AFGResourceNode>(NodeClass, FTransform(FVector(Index * 100.0, 0.0, 0.0)), Params);
+			Node->mResourceClass = IronClass;
+			Node->mIsOccupied = false;
+		}
+		Survey->RefreshNodes();
+		// Claim the second and the ninth nodes in id order.
+		int32 Index = 0;
+		for (const Domain::Node& Node : Survey->Nodes())
+		{
+			if (Index == 1 || Index == 8)
+			{
+				Cast<AFGResourceNodeBase>(FindObject<AActor>(nullptr, *FString(UTF8_TO_TCHAR(Node.Id.Value().c_str()))))->mIsOccupied = true;
+			}
+			++Index;
+		}
+		Survey->PublishClaimed();
+		TestEqual(TEXT("nine nodes"), Survey->mClaimedNodeCount, 9);
+		TestTrue(TEXT("bits"), Survey->mClaimedBits == TArray<uint8>{0b10, 0b1});
+	});
+}
+
+#endif
