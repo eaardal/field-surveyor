@@ -1,0 +1,33 @@
+{
+	"FileVersion": 3,
+	"FriendlyName": "Field Surveyor",
+	"Description": "A Survey Station that sweeps the whole planet for resource nodes from the Space Elevator, and a Survey Map charted tile by tile.",
+	"Category": "Modding",
+	"CreatedBy": "Eirik",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Version": 1,
+	"VersionName": "0.0.1",
+	"SemVersion": "0.0.1",
+	"Modules": [
+		{
+			"Name": "FieldSurveyor",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "SML",
+			"Enabled": true,
+			"SemVersion": "^3.12.1"
+		}
+	],
+	"GameVersion": ">=520140"
+}

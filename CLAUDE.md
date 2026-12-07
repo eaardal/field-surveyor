@@ -1,38 +1,39 @@
-# Grapple mod (Satisfactory mod, working name)
+# Field Surveyor (Satisfactory mod)
 
-A Satisfactory mod, not started yet: no plugin, no code. What it does, its name and its mod
-reference (the plugin's name: letters and digits, unique on ficsit.app) are the user's to decide
-first. The folder name suggests a grappling hook.
+Field Surveyor (mod reference `FieldSurveyor`) adds a Survey Station: a radar cabinet that uses the
+Space Elevator to sweep the whole planet for resource nodes. The world map is split into a 6x6 grid
+of tiles that players chart for FICSIT Coupons. A Survey Tablet shows the charted map in the hand.
+With Field Architect installed, players pin real nodes to a Flowsheet's Source nodes.
+
+The design reference is the "Field Surveyor Mod Plan" doc:
+https://claude.ai/artifact/HioLUTvQab9pYQHNRBcp3M. Use its glossary terms in code and UI. C++ types
+take the prefix `FS` (`AFSSurveyStation`, `UFSGameWorldModule`).
 
 The same user develops **Field Architect** at the same time, in `../satisfactory-planner-table`,
 with another Claude session. It is a working example of everything below (C++ game objects,
-headless specs, packaging, art scripts): read it for patterns, but never edit it.
+headless specs, packaging, art scripts): read it for patterns, but never edit it. Its side of the
+link between the mods is that session's work: write it a spec instead.
 
 ## Layout
 
-- The repo is the Unreal plugin: `<ModReference>.uplugin` at the root (not made yet), linked into
-  this mod's own copy of the SML starter project as `Mods/<ModReference>`.
-- This mod's starter project: `~/dev/git/satisfactorymodding/SatisfactoryModLoader-grapple`, a
+- The repo is the Unreal plugin: `FieldSurveyor.uplugin` at the root, linked into this mod's own
+  copy of the SML starter project as `Mods/FieldSurveyor`.
+- `Source/FieldSurveyor/` is the game module (from Alpakit's C++ template). `UFSGameWorldModule`
+  is its root game world module (`bRootModule = true`), which SML finds and which holds the mod's
+  subsystems.
+- Planned (see the plan's Architecture): a `FieldSurveyorCore` module with a pure C++20 domain and
+  application layer, tested with Catch2 in a standalone CMake build, as in Field Architect.
+- This mod's starter project: `~/dev/git/satisfactorymodding/SML-Surveyor`, a
   copy of Field Architect's (`.../SatisfactoryModLoader`) made by `Scripts/setup-starter-project.sh`.
+  Keep its path short. The Win64 build runs MSVC under wine, which fails (LNK1104) on paths over
+  260 characters. The starter project's OnlineIntegration libraries already come within 3 of that
+  at Field Architect's path length. Moving the folder rebuilds everything, which takes several minutes.
   Never link this mod into Field Architect's starter project, nor Field Architect into this one.
   A plugin's binaries are written inside its own folder, so two projects building it overwrite
   each other's. And one mod's broken build would fail the other's editor build.
 
-## Making the plugin (the first step)
-
-Alpakit's "Create mod" wizard is editor UI, and we work headless, so make the plugin by hand:
-
-1. Copy `Config/` and `Source/PLUGIN_NAME/` from `$P/Mods/Alpakit/Templates/CPPAndBlueprintBlank`
-   (`P` below) into this repo. Rename `PLUGIN_NAME` in the folder, the file names and the files
-   themselves. Keep this repo's `.gitignore`, not the template's.
-2. Write `<ModReference>.uplugin` shaped like `../satisfactory-planner-table/FieldArchitect.uplugin`:
-   - one Runtime module, `"CanContainContent": true`;
-   - the SML dependency `"SemVersion": "^3.12.1"`, and the same `GameVersion`.
-3. Run `Scripts/setup-starter-project.sh` again, to link it. Then build.
-
 Content gets into the game from C++, not from a game feature:
-- **The root module:** a `UGameWorldModule` subclass with `bRootModule = true`, which SML finds,
-  holding the mod's subsystems.
+- **The root module** holds the mod's subsystems and unlocks.
 - **Class defaults:** setup that needs game assets runs from `FCoreDelegates::OnPostEngineInit`.
 
 See Field Architect's `FAGameWorldModule.cpp`, `FieldArchitect.cpp` and `FAContentRegistration.cpp`.
@@ -53,16 +54,16 @@ See Field Architect's `FAGameWorldModule.cpp`, `FieldArchitect.cpp` and `FAConte
 ## Build, test, package
 
 ```sh
-P=$HOME/dev/git/satisfactorymodding/SatisfactoryModLoader-grapple
+P=$HOME/dev/git/satisfactorymodding/SML-Surveyor
 export UE_WINE_MSVC=$HOME/msvc-wine-17.8
 
 # Editor build (Linux): FactoryGame, SML and this plugin. About 3 minutes from scratch, seconds after.
 distrobox enter sfmod -- ~/UnrealEngineCSS/5.6.1-css-87/Engine/Build/BatchFiles/Linux/Build.sh \
   FactoryEditor Linux Development -project="$P/FactoryGame.uproject" -waitmutex
 
-# Automation Specs, headless (name specs "<ModReference>.Something")
+# Automation Specs, headless (name specs "FieldSurveyor.Something")
 distrobox enter sfmod -- ~/UnrealEngineCSS/5.6.1-css-87/Engine/Binaries/Linux/UnrealEditor-Cmd \
-  "$P/FactoryGame.uproject" -ExecCmds="Automation RunTests <ModReference>; Quit" \
+  "$P/FactoryGame.uproject" -ExecCmds="Automation RunTests FieldSurveyor; Quit" \
   -unattended -nullrhi -nosplash -nosound -stdout | grep "Test Completed"
 
 # Package for Win64 (Alpakit's UAT command) and copy into the game's Mods folder
@@ -71,6 +72,13 @@ distrobox enter sfmod -- Scripts/package-win64.sh
 
 A spec run also logs many `LogClass: Error: ... is not initialized properly` lines and a few
 `RelativePath` errors. They come from the starter project and the engine, not from us.
+
+Field Architect's session builds with the same engine, and UnrealBuildTool runs one instance per
+engine. So every build queues: `-waitmutex` on Build.sh, `-ubtargs="-WaitMutex"` in the packaging
+script. Without it a build fails at once with `ConflictingInstance`.
+
+`-stdout` prints only Display level and up. Our `Log` lines are in the project's
+`Saved/Logs/FactoryGame.log`.
 
 ## The game
 

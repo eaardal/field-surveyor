@@ -9,7 +9,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-PROJECT="${SML_PROJECT:-$HOME/dev/git/satisfactorymodding/SatisfactoryModLoader-grapple}/FactoryGame.uproject"
+PROJECT="${SML_PROJECT:-$HOME/dev/git/satisfactorymodding/SML-Surveyor}/FactoryGame.uproject"
 ENGINE="${UE_ROOT:-$HOME/UnrealEngineCSS/5.6.1-css-87}/Engine"
 GAME="${SATISFACTORY_DIR:-$HOME/.local/share/Steam/steamapps/common/Satisfactory}"
 # Login shells read ~/.bash_profile and skip ~/.profile, so do not rely on it being exported.
@@ -22,6 +22,9 @@ if [ -z "$PLUGIN" ]; then
 fi
 NAME="$(basename "$PLUGIN" .uplugin)"
 
+# UnrealBuildTool runs one instance per engine, and Field Architect's session builds with the same
+# engine: -WaitMutex queues behind its build instead of failing with ConflictingInstance.
 "$ENGINE/Build/BatchFiles/RunUAT.sh" -ScriptsForProject="$PROJECT" PackagePlugin -project="$PROJECT" \
     -clientconfig=Shipping -serverconfig=Shipping -utf8output -DLCName="$NAME" -build \
-    -platform=Win64 -nocompileeditor -installed -CopyToGameDirectory_Windows="$GAME"
+    -platform=Win64 -nocompileeditor -installed -ubtargs="-WaitMutex" \
+    -CopyToGameDirectory_Windows="$GAME"

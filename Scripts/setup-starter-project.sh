@@ -12,7 +12,7 @@
 set -euo pipefail
 
 ORIGINAL="${SML_ORIGINAL:-$HOME/dev/git/satisfactorymodding/SatisfactoryModLoader}"
-PROJECT_DIR="${SML_PROJECT_DIR:-$HOME/dev/git/satisfactorymodding/SatisfactoryModLoader-grapple}"
+PROJECT_DIR="${SML_PROJECT_DIR:-$HOME/dev/git/satisfactorymodding/SML-Surveyor}"
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 if [ ! -d "$PROJECT_DIR" ]; then
