@@ -16,6 +16,7 @@
 #include <set>
 #include <vector>
 
+#include "Survey/FSModConfiguration.h"
 #include "FSSurveySubsystem.generated.h"
 
 // The save's survey, shared by every Survey Station and Survey Tablet: which tiles are charted, the
@@ -111,6 +112,8 @@ private:
 	void Changed();
 	// Every few seconds on the server: drops sweeps that are over, publishes claimed state.
 	void Tick5s();
+	// On the server: the host's settings into the replicated fields.
+	void ReadSettings();
 	void PublishClaimed();
 	// On a client: the server's claimed state over the nodes read here.
 	void ApplyClaimed();
@@ -134,6 +137,10 @@ private:
 	TArray<uint8> mClaimedBits;
 	UPROPERTY(Replicated)
 	int32 mClaimedNodeCount = 0;
+
+	// The host's tile price (UFSModConfiguration), so every player sees what charting costs.
+	UPROPERTY(Replicated)
+	int32 mTilePrice = UFSModConfiguration::DefaultTilePrice;
 
 	FieldSurveyor::Domain::PinBoard PinBoard;
 	std::optional<FieldSurveyor::Domain::ResourceSet> ScannableOverride;

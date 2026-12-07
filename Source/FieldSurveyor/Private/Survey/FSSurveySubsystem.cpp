@@ -1,5 +1,7 @@
 #include "Survey/FSSurveySubsystem.h"
 
+#include "Survey/FSModConfiguration.h"
+
 #include "FieldSurveyor.h"
 #include "Infrastructure/FSText.h"
 #include "Infrastructure/FSWorldReader.h"
@@ -17,7 +19,6 @@ using namespace FieldSurveyor;
 
 namespace
 {
-	constexpr int32 DefaultTilePrice = 5;
 	constexpr float HousekeepingSeconds = 5.f;
 }
 
@@ -55,6 +56,7 @@ void AFSSurveySubsystem::Init()
 	LoadPins();
 	if (HasAuthority() && GetWorld())
 	{
+		ReadSettings();
 		GetWorld()->GetTimerManager().SetTimer(Timer, this, &AFSSurveySubsystem::Tick5s, HousekeepingSeconds, true);
 	}
 }
@@ -77,6 +79,7 @@ void AFSSurveySubsystem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFSSurveySubsystem, mSweeps);
 	DOREPLIFETIME(AFSSurveySubsystem, mClaimedBits);
 	DOREPLIFETIME(AFSSurveySubsystem, mClaimedNodeCount);
+	DOREPLIFETIME(AFSSurveySubsystem, mTilePrice);
 }
 
 void AFSSurveySubsystem::PostLoadGame_Implementation(int32 SaveVersion, int32 GameVersion)
@@ -159,7 +162,18 @@ double AFSSurveySubsystem::NowSeconds() const
 
 int32 AFSSurveySubsystem::TilePrice() const
 {
-	return DefaultTilePrice;
+	return mTilePrice;
+}
+
+void AFSSurveySubsystem::ReadSettings()
+{
+	const int32 Price = UFSModConfiguration::TilePrice(this);
+	if (Price != mTilePrice)
+	{
+		FlushNetDormancy();
+		mTilePrice = Price;
+		Changed();
+	}
 }
 
 Application::ChartResult AFSSurveySubsystem::ChartTile(Domain::Tile Tile, Application::StationCredit& Credit)
@@ -299,6 +313,8 @@ void AFSSurveySubsystem::OnRep_Claimed()
 
 void AFSSurveySubsystem::Tick5s()
 {
+	// Settings changed in the Mods menu take effect within a few seconds.
+	ReadSettings();
 	const double Now = NowSeconds();
 	const int32 Removed = mSweeps.RemoveAll([Now](const FFSSweepRecord& Record)
 	{

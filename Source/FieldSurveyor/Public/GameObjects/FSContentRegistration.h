@@ -21,8 +21,9 @@ public:
 	// bought before the mod (or the recipe) was installed.
 	static void GrantIfAlreadyResearched(UWorld* World);
 
-	static constexpr const TCHAR* FieldResearch = TEXT("/Game/FactoryGame/Schematics/Progression/Schematic_1-3.Schematic_1-3_C");
-
-private:
+	// Adds the recipes to the milestone's unlocks, in an unlock of the mod's own; again changes
+	// nothing.
 	static void AddToFieldResearch();
+
+	static constexpr const TCHAR* FieldResearch = TEXT("/Game/FactoryGame/Schematics/Progression/Schematic_1-3.Schematic_1-3_C");
 };
