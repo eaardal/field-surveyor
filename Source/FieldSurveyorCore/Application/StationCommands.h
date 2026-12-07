@@ -24,6 +24,9 @@ namespace FieldSurveyor::Application
     // default; 0 or below charts for free). Takes nothing unless it charts.
     FS_CORE_API ChartResult ChartTile(Domain::ChartedTiles& tiles, Domain::Tile tile, StationCredit& credit, int price);
 
+    // What charting the tile would give, with this many coupons in the slot; changes nothing.
+    FS_CORE_API ChartResult CheckChart(const Domain::ChartedTiles& tiles, Domain::Tile tile, int coupons, int price);
+
     // What the station knows when asked to sweep.
     struct SweepConditions
     {
@@ -58,6 +61,11 @@ namespace FieldSurveyor::Application
 
     // Starts a sweep for the chosen resources from the Space Elevator, spending the least valuable
     // power item in the station's Power slot. Takes nothing when it refuses.
+    // What starting a sweep would give (Started when it would start), with this in the Power slot;
+    // changes nothing.
+    FS_CORE_API SweepResult CheckSweep(const Domain::ResourceSet& chosen, const Domain::ResourceSet& scannable,
+        const SweepConditions& conditions, const Domain::PowerSlotContents& powerItems, double nowSeconds);
+
     FS_CORE_API SweepOutcome StartSweep(const Domain::ResourceSet& chosen, const Domain::ResourceSet& scannable,
         const SweepConditions& conditions, StationCredit& credit, double nowSeconds);
 }

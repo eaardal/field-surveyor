@@ -1,0 +1,128 @@
+#include "Presentation/FSResourceInfo.h"
+
+#include "Brushes/SlateImageBrush.h"
+#include "Engine/Texture2D.h"
+#include "Infrastructure/FSText.h"
+#include "Infrastructure/FSWorldReader.h"
+#include "Presentation/FSUiStyle.h"
+#include "Resources/FGItemDescriptor.h"
+
+#define LOCTEXT_NAMESPACE "FieldSurveyor"
+
+using namespace FieldSurveyor;
+
+namespace
+{
+	constexpr float ResourceIconPixels = 64.f;
+
+	FText NameFromClass(const UClass* Class, const Domain::ResourceId& Resource)
+	{
+		FString ClassName = Class ? Class->GetName() : FSText::From(Resource.Value());
+		int32 Dot = INDEX_NONE;
+		if (ClassName.FindLastChar(TEXT('.'), Dot))
+		{
+			ClassName.RightChopInline(Dot + 1);
+		}
+		ClassName.RemoveFromEnd(TEXT("_C"));
+		ClassName.RemoveFromStart(TEXT("Desc_"));
+		return FText::FromString(ClassName);
+	}
+}
+
+namespace FSResourceInfo
+{
+	FText Name(const Domain::ResourceId& Resource)
+	{
+		static TMap<FString, FText> Names;
+		const FString Key = FSText::From(Resource.Value());
+		if (const FText* Known = Names.Find(Key))
+		{
+			return *Known;
+		}
+		UClass* Class = FFSWorldReader::ResourceClassOf(Resource);
+		FText GameName = Class && Class->IsChildOf(UFGItemDescriptor::StaticClass())
+			? UFGItemDescriptor::GetItemName(TSubclassOf<UFGItemDescriptor>(Class))
+			: FText();
+		if (GameName.IsEmpty())
+		{
+			GameName = NameFromClass(Class, Resource);
+		}
+		return Names.Add(Key, GameName);
+	}
+
+	const FSlateBrush* Icon(const Domain::ResourceId& Resource)
+	{
+		static TMap<FString, TSharedPtr<FSlateBrush>> Icons;
+		const FString Key = FSText::From(Resource.Value());
+		if (const TSharedPtr<FSlateBrush>* Known = Icons.Find(Key))
+		{
+			return Known->Get();
+		}
+		UClass* Class = FFSWorldReader::ResourceClassOf(Resource);
+		UTexture2D* Texture = Class && Class->IsChildOf(UFGItemDescriptor::StaticClass())
+			? UFGItemDescriptor::GetSmallIcon(TSubclassOf<UFGItemDescriptor>(Class))
+			: nullptr;
+		TSharedPtr<FSlateBrush> Brush;
+		if (Texture)
+		{
+			// Kept for the brush's sake: Slate brushes hold no garbage-collector reference.
+			Texture->AddToRoot();
+			Brush = MakeShared<FSlateImageBrush>(Texture, FVector2D(ResourceIconPixels, ResourceIconPixels));
+		}
+		return Icons.Add(Key, Brush).Get();
+	}
+
+	TArray<Domain::ResourceId> SortedByName(const Domain::ResourceSet& Resources)
+	{
+		TArray<Domain::ResourceId> Sorted;
+		for (const Domain::ResourceId& Resource : Resources)
+		{
+			Sorted.Add(Resource);
+		}
+		Sorted.Sort([](const Domain::ResourceId& A, const Domain::ResourceId& B)
+		{
+			return Name(A).CompareTo(Name(B)) < 0;
+		});
+		return Sorted;
+	}
+
+	FText PurityName(Domain::Purity Purity)
+	{
+		switch (Purity)
+		{
+		case Domain::Purity::Impure: return LOCTEXT("Impure", "Impure");
+		case Domain::Purity::Normal: return LOCTEXT("Normal", "Normal");
+		case Domain::Purity::Pure: return LOCTEXT("Pure", "Pure");
+		}
+		return FText();
+	}
+
+	FLinearColor PurityColor(Domain::Purity Purity)
+	{
+		switch (Purity)
+		{
+		case Domain::Purity::Impure: return FSUiStyle::Impure;
+		case Domain::Purity::Normal: return FSUiStyle::Normal;
+		case Domain::Purity::Pure: return FSUiStyle::Pure;
+		}
+		return FSUiStyle::Phosphor;
+	}
+
+	FText KindName(Domain::NodeKind Kind)
+	{
+		switch (Kind)
+		{
+		case Domain::NodeKind::ResourceNode: return LOCTEXT("KindNode", "Resource node");
+		case Domain::NodeKind::ResourceWell: return LOCTEXT("KindWell", "Resource Well");
+		case Domain::NodeKind::Geyser: return LOCTEXT("KindGeyser", "Geyser");
+		}
+		return FText();
+	}
+
+	FString TileName(Domain::Tile Tile)
+	{
+		return FString::Printf(TEXT("%c%d"), static_cast<TCHAR>(TEXT('A') + Tile.Column()), Tile.Row() + 1);
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -4,16 +4,20 @@
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SCompoundWidget.h"
 
+#include "Application/StationCommands.h"
+
 class AFSSurveyStation;
 class APlayerController;
-class SBox;
+class FFSMapState;
+class SFSSurveyMap;
 
-// The Survey Station's screen: the Survey Map in the middle; the uplink, power and slots in a
-// panel beside it; all behind the CRT tube (SFSCrtOverlay).
+// The Survey Station's screen, behind the CRT tube (SFSCrtOverlay): the map's filters and counts
+// on the left, the Survey Map in the middle, and on the right the station: uplink and power, its
+// slots, the sweep, charting the selected tile, and what is selected.
 class SFSSurveyScreen : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SFSSurveyScreen) {}
+	SLATE_BEGIN_ARGS(SFSSurveyScreen) : _Player(nullptr) {}
 		SLATE_ATTRIBUTE(AFSSurveyStation*, Station)
 		SLATE_ARGUMENT(APlayerController*, Player)
 		SLATE_EVENT(FSimpleDelegate, OnClose)
@@ -21,17 +25,31 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	TSharedPtr<FFSMapState> MapState() const { return State; }
+	TSharedPtr<SFSSurveyMap> Map() const { return MapWidget; }
+
+	// What the buttons would get now, and why they are off.
+	FieldSurveyor::Application::SweepResult CheckSweep() const;
+	std::optional<FieldSurveyor::Application::ChartResult> CheckChart() const;
+	FText SweepText() const;
+	FText ChartText() const;
+
 private:
 	TSharedRef<SWidget> MakeStatusPanel();
-	TSharedRef<SWidget> MakeSlotsPanel();
-	TSharedRef<SWidget> MakeMapArea();
+	TSharedRef<SWidget> MakeCreditPanel();
+	TSharedRef<SWidget> MakeSweepPanel();
+	TSharedRef<SWidget> MakeChartPanel();
+	TSharedRef<SWidget> MakeSweepRow(const FieldSurveyor::Domain::ResourceId& Resource);
 
 	FText UplinkText() const;
 	FSlateColor UplinkColor() const;
 	FText PowerText() const;
 	FSlateColor PowerColor() const;
+	int32 TilePrice() const;
 
 	TAttribute<AFSSurveyStation*> Station;
 	TWeakObjectPtr<APlayerController> Player;
 	FSimpleDelegate OnClose;
+	TSharedPtr<FFSMapState> State;
+	TSharedPtr<SFSSurveyMap> MapWidget;
 };

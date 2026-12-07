@@ -19,7 +19,7 @@ namespace
 	const TCHAR* const SubCategory =
 		TEXT("/Game/FactoryGame/Interface/UI/InGame/BuildMenu/BuildCategories/Sub_Special/SC_Progression.SC_Progression_C");
 
-	UTexture2D* Icon(const TCHAR* Own, const TCHAR* StandIn)
+	UTexture2D* OwnIconOrStandIn(const TCHAR* Own, const TCHAR* StandIn)
 	{
 		if (FPackageName::DoesPackageExist(FSoftObjectPath(Own).GetLongPackageName()))
 		{
@@ -45,8 +45,8 @@ UFSSurveyStationDescriptor::UFSSurveyStationDescriptor()
 void UFSSurveyStationDescriptor::ConfigureDefaults()
 {
 	UFSSurveyStationDescriptor* Defaults = GetMutableDefault<UFSSurveyStationDescriptor>();
-	Defaults->mSmallIcon = Icon(OwnSmallIcon, StandInSmallIcon);
-	Defaults->mPersistentBigIcon = Icon(OwnBigIcon, StandInBigIcon);
+	Defaults->mSmallIcon = OwnIconOrStandIn(OwnSmallIcon, StandInSmallIcon);
+	Defaults->mPersistentBigIcon = OwnIconOrStandIn(OwnBigIcon, StandInBigIcon);
 	if (UClass* Loaded = LoadClass<UFGCategory>(nullptr, Category))
 	{
 		Defaults->mCategory = Loaded;

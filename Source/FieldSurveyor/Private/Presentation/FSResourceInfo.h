@@ -1,0 +1,27 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+#include "Domain/Ids.h"
+#include "Domain/Node.h"
+#include "Domain/Purity.h"
+#include "Domain/Tile.h"
+
+struct FSlateBrush;
+
+// How the survey screens name and draw things: resources by the game's own names and icons, tiles
+// by column letter and row number (A1 in the north-west, F6 in the south-east).
+namespace FSResourceInfo
+{
+	// The game's name for the resource; its class name where the game gives none (the editor).
+	FText Name(const FieldSurveyor::Domain::ResourceId& Resource);
+	// The game's small icon for the resource, or none.
+	const FSlateBrush* Icon(const FieldSurveyor::Domain::ResourceId& Resource);
+	// The resources sorted by name.
+	TArray<FieldSurveyor::Domain::ResourceId> SortedByName(const FieldSurveyor::Domain::ResourceSet& Resources);
+
+	FText PurityName(FieldSurveyor::Domain::Purity Purity);
+	FLinearColor PurityColor(FieldSurveyor::Domain::Purity Purity);
+	FText KindName(FieldSurveyor::Domain::NodeKind Kind);
+	FString TileName(FieldSurveyor::Domain::Tile Tile);
+}
