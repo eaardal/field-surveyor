@@ -117,6 +117,29 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 	AFSSurveySubsystem* Survey = nullptr;
 	AFSSurveyStation* Station = nullptr;
 
+	// Uncovers two patches of the game's map, as a player's walks would: round the middle
+	// (charted) and out to the west.
+	static void Reveal(FFSMapState& State)
+	{
+		constexpr int32 Resolution = 128;
+		Domain::RevealedMap Map{.Resolution = Resolution, .Revealed = std::vector<std::uint8_t>(Resolution * Resolution, 0)};
+		const FVector2D Patches[] = {{0.47, 0.5}, {0.22, 0.42}};
+		for (int32 Row = 0; Row < Resolution; ++Row)
+		{
+			for (int32 Column = 0; Column < Resolution; ++Column)
+			{
+				const FVector2D At((Column + 0.5) / Resolution, (Row + 0.5) / Resolution);
+				double Clear = 0.0;
+				for (const FVector2D& Patch : Patches)
+				{
+					Clear = FMath::Max(Clear, FMath::Clamp((0.2 - FVector2D::Distance(At, Patch)) / 0.04, 0.0, 1.0));
+				}
+				Map.Revealed[Row * Resolution + Column] = static_cast<std::uint8_t>(Clear * 255.0);
+			}
+		}
+		State.UseRevealedMap(Map);
+	}
+
 	// Charts the middle four tiles and places the nodes on them; returns the first node's id.
 	std::optional<Domain::NodeId> Furnish(const FFSMapState& State)
 	{
@@ -173,6 +196,7 @@ void FFSShotsSpec::Define()
 	{
 		const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
 		const std::optional<Domain::NodeId> First = Furnish(*Screen->MapState());
+		Reveal(*Screen->MapState());
 		Screen->Map()->Refresh(1.f);
 		FSShots::Shoot(*this, Screen, TEXT("station"));
 		// A node selected, with its tile: the selection outline and ring.
@@ -231,6 +255,7 @@ void FFSShotsSpec::Define()
 		Probe.Refresh(Station, 1.f);
 		Furnish(Probe);
 		const TSharedRef<SFSTabletScreen> Screen = SNew(SFSTabletScreen).WorldContext(Station);
+		Reveal(*Screen->MapState());
 		FSShots::Shoot(*this, Screen, TEXT("tablet"));
 	});
 }

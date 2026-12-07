@@ -5,6 +5,7 @@
 #include "Buildables/FGBuildableSpaceElevator.h"
 #include "FGResourceSettings.h"
 #include "FGMapFunctionLibrary.h"
+#include "FGMapManager.h"
 #include "FGRecipe.h"
 #include "FGRecipeManager.h"
 #include "FGResourceNodeGeyser.h"
@@ -304,4 +305,10 @@ bool FFSWorldReader::IsFluid(const Domain::ResourceId& Resource)
 	}
 	const EResourceForm Form = UFGItemDescriptor::GetForm(TSubclassOf<UFGItemDescriptor>(Class));
 	return Form == EResourceForm::RF_LIQUID || Form == EResourceForm::RF_GAS;
+}
+
+const TArray<uint8>* FFSWorldReader::FogOfWar(UWorld* World)
+{
+	const AFGMapManager* Manager = World ? AFGMapManager::Get(World) : nullptr;
+	return Manager && Manager->GetFogOfWarRawData().Num() > 0 ? &Manager->GetFogOfWarRawData() : nullptr;
 }

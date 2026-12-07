@@ -12,6 +12,8 @@ namespace
 {
 	// The game's map image, tinted to the tube's green.
 	const FLinearColor TerrainTint(0.42f, 1.f, 0.62f, 1.f);
+	// Uncovered in the game but not charted: the same map, dimmer.
+	const FLinearColor RevealedTerrainTint(0.17f, 0.4f, 0.25f, 1.f);
 	constexpr int32 UnchartedLinesPerTile = 4;
 	constexpr float DragThreshold = 4.f; // pixels
 	constexpr int32 ArmTrailLines = 14;
@@ -98,10 +100,10 @@ int32 SFSSurveyMap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 		return LayerId + 1;
 	}
 	PaintTiles(AllottedGeometry, OutDrawElements, LayerId + 1);
-	PaintSweeps(AllottedGeometry, OutDrawElements, LayerId + 4);
-	PaintMarkers(AllottedGeometry, OutDrawElements, LayerId + 5);
-	PaintOrientation(AllottedGeometry, OutDrawElements, LayerId + 9);
-	return LayerId + 11;
+	PaintSweeps(AllottedGeometry, OutDrawElements, LayerId + 5);
+	PaintMarkers(AllottedGeometry, OutDrawElements, LayerId + 6);
+	PaintOrientation(AllottedGeometry, OutDrawElements, LayerId + 10);
+	return LayerId + 12;
 }
 
 void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const
@@ -116,36 +118,47 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		const FVector2D BottomRight = View.ToLocal(FVector2D((Tile.Column() + 1) * Step, (Tile.Row() + 1) * Step), Size);
 		const FVector2D TileSize = BottomRight - TopLeft;
 		const bool bCharted = State->Charted.IsCharted(Tile);
+		const FSlateBrush* Terrain = FSMapImage::TileBrush(Tile);
 		if (bCharted)
 		{
-			const FSlateBrush* Terrain = FSMapImage::TileBrush(Tile);
 			Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain ? Terrain : FSUiStyle::Fill(),
 			    Terrain ? TerrainTint : FSUiStyle::Panel);
 		}
 		else
 		{
-			// The dark CRT grid: finer lines inside the tile.
-			Box(Out, Layer, Geometry, TopLeft, TileSize, FSUiStyle::Fill(), FSUiStyle::Uncharted);
+			// The game's own map, dimmer, as far as the player has uncovered it; the fog of war
+			// over the rest. Without the game's fog of war, the dark of an uncharted tile.
+			const FSlateBrush* Fog = State->RevealedFog(Tile);
+			if (Terrain && Fog)
+			{
+				Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain, RevealedTerrainTint);
+				Box(Out, Layer + 1, Geometry, TopLeft, TileSize, Fog, FLinearColor::White);
+			}
+			else
+			{
+				Box(Out, Layer, Geometry, TopLeft, TileSize, FSUiStyle::Fill(), FSUiStyle::Uncharted);
+			}
+			// The CRT grid: finer lines inside the tile.
 			for (int32 Rule = 1; Rule < UnchartedLinesPerTile; ++Rule)
 			{
 				const double Along = static_cast<double>(Rule) / UnchartedLinesPerTile;
 				const FLinearColor Fine = FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 0.4f);
-				Line(Out, Layer + 1, Geometry, FVector2D(TopLeft.X + TileSize.X * Along, TopLeft.Y),
+				Line(Out, Layer + 2, Geometry, FVector2D(TopLeft.X + TileSize.X * Along, TopLeft.Y),
 				     FVector2D(TopLeft.X + TileSize.X * Along, BottomRight.Y), Fine);
-				Line(Out, Layer + 1, Geometry, FVector2D(TopLeft.X, TopLeft.Y + TileSize.Y * Along),
+				Line(Out, Layer + 2, Geometry, FVector2D(TopLeft.X, TopLeft.Y + TileSize.Y * Along),
 				     FVector2D(BottomRight.X, TopLeft.Y + TileSize.Y * Along), Fine);
 			}
 		}
-		Label(Out, Layer + 2, Geometry, TopLeft + FVector2D(4.0, 3.0), FSResourceInfo::TileName(Tile),
+		Label(Out, Layer + 3, Geometry, TopLeft + FVector2D(4.0, 3.0), FSResourceInfo::TileName(Tile),
 		      bCharted ? FSUiStyle::Selection : FSUiStyle::Dim);
 	}
 	// The grid between tiles.
 	for (int32 Rule = 0; Rule <= Domain::GridSize; ++Rule)
 	{
 		const double Along = Rule * Step;
-		Line(Out, Layer + 2, Geometry, View.ToLocal(FVector2D(Along, 0.0), Size), View.ToLocal(FVector2D(Along, 1.0), Size),
+		Line(Out, Layer + 3, Geometry, View.ToLocal(FVector2D(Along, 0.0), Size), View.ToLocal(FVector2D(Along, 1.0), Size),
 		     FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
-		Line(Out, Layer + 2, Geometry, View.ToLocal(FVector2D(0.0, Along), Size), View.ToLocal(FVector2D(1.0, Along), Size),
+		Line(Out, Layer + 3, Geometry, View.ToLocal(FVector2D(0.0, Along), Size), View.ToLocal(FVector2D(1.0, Along), Size),
 		     FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
 	}
 	if (State->SelectedTile)
@@ -153,7 +166,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		const Domain::Tile Tile = *State->SelectedTile;
 		const FVector2D TopLeft = View.ToLocal(FVector2D(Tile.Column() * Step, Tile.Row() * Step), Size);
 		const FVector2D BottomRight = View.ToLocal(FVector2D((Tile.Column() + 1) * Step, (Tile.Row() + 1) * Step), Size);
-		Shape(Out, Layer + 2, Geometry, TopLeft, BottomRight - TopLeft, false, false, FSUiStyle::Selection);
+		Shape(Out, Layer + 3, Geometry, TopLeft, BottomRight - TopLeft, false, false, FSUiStyle::Selection);
 	}
 }
 

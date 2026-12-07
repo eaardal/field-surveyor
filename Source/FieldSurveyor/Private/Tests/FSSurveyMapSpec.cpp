@@ -10,6 +10,7 @@
 #include "Misc/AutomationTest.h"
 #include "Presentation/SFSPaymentDialog.h"
 #include "Presentation/FSMapState.h"
+#include "Presentation/FSRevealedMapImage.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Presentation/SFSSurveyScreen.h"
 #include "Resources/FGResourceNode.h"
@@ -61,6 +62,32 @@ void FFSSurveyMapSpec::Define()
 			TestEqual(TEXT("whole map"), View.Zoom, 1.0);
 			View.PanBy(FVector2D(5000.0, 0.0), MapWidget);
 			TestEqual(TEXT("centre kept on the map"), View.Centre.X, 0.0);
+		});
+	});
+
+	Describe("fog of war", [this]()
+	{
+		It("is dark where hidden and clear where revealed, a brush per tile", [this]()
+		{
+			FFSRevealedMapImage Image;
+			TestNull(TEXT("nothing before the first update"), Image.TileBrush(*Domain::Tile::At(0, 0)));
+			const Domain::RevealedMap Revealed{.Resolution = 2, .Revealed = {255, 0, 128, 0}};
+			Image.Update(Revealed);
+			if (!TestEqual(TEXT("a pixel a cell"), Image.Pixels().Num(), 4))
+			{
+				return;
+			}
+			TestEqual(TEXT("revealed: clear"), static_cast<int32>(Image.Pixels()[0].A), 0);
+			TestEqual(TEXT("hidden: dark"), static_cast<int32>(Image.Pixels()[1].A), 255);
+			TestEqual(TEXT("half"), static_cast<int32>(Image.Pixels()[2].A), 127);
+			const FSlateBrush* Brush = Image.TileBrush(*Domain::Tile::At(5, 0));
+			if (TestNotNull(TEXT("F1's brush"), Brush))
+			{
+				TestTrue(TEXT("the north-east sixth"), FBox2f(Brush->GetUVRegion()).Min.Equals(FVector2f(5.f / 6.f, 0.f), 1e-4f));
+			}
+			// Updated in place.
+			Image.Update(Domain::RevealedMap{.Resolution = 2, .Revealed = {0, 0, 0, 255}});
+			TestEqual(TEXT("now hidden"), static_cast<int32>(Image.Pixels()[0].A), 255);
 		});
 	});
 
@@ -133,6 +160,23 @@ void FFSSurveyMapSpec::Define()
 			State->Filter.Hidden = {MappedIron};
 			Screen->Map()->SelectAt(Local, MapWidget);
 			TestFalse(TEXT("hidden by the filter"), State->SelectedNode.has_value());
+		});
+
+		It("lays the game's fog of war over uncharted tiles, clear where the player has been", [this]()
+		{
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
+			const TSharedPtr<FFSMapState> State = Screen->MapState();
+			TestNull(TEXT("no fog of war in the editor"), State->RevealedFog(*Domain::Tile::At(0, 0)));
+
+			// One cell a tile: the north-west tile uncovered, the rest hidden.
+			Domain::RevealedMap Revealed{.Resolution = Domain::GridSize,
+			                             .Revealed = std::vector<std::uint8_t>(Domain::TileCount, 0)};
+			Revealed.Revealed[0] = 255;
+			State->UseRevealedMap(Revealed);
+			TestNotNull(TEXT("fog over A1"), State->RevealedFog(*Domain::Tile::At(0, 0)));
+			TestNotNull(TEXT("fog over F6"), State->RevealedFog(*Domain::Tile::At(5, 5)));
+			Screen->Map()->Refresh(5.f);
+			TestNotNull(TEXT("kept: the game's is not read over it"), State->RevealedFog(*Domain::Tile::At(0, 0)));
 		});
 
 		It("opens a payment dialog for charting, paid from what the player carries", [this]()

@@ -537,7 +537,7 @@ FText SFSSurveyScreen::ChartText() const
 	const std::optional<Application::ChartResult> Check = CheckChart();
 	if (!Check)
 	{
-		return LOCTEXT("ChartSelect", "Select a tile on the map to chart it. A charted tile shows its terrain and every node you can scan for, for good.");
+		return LOCTEXT("ChartSelect", "Select a tile on the map to chart it. A charted tile shows all its terrain and every node you can scan for, for good.");
 	}
 	switch (*Check)
 	{

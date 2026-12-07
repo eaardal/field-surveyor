@@ -13,6 +13,7 @@
 #include "Domain/Sweep.h"
 #include "Domain/Tile.h"
 #include "Presentation/FSMapView.h"
+#include "Presentation/FSRevealedMapImage.h"
 
 #include <map>
 #include <optional>
@@ -52,6 +53,12 @@ public:
 	FString FlowsheetName(const FieldSurveyor::Domain::FlowsheetId& Flowsheet) const;
 	// Whether the node's resource is one the print's Flowsheet takes from the world.
 	bool IsWantedByPrint(const FieldSurveyor::Domain::Node& Node) const;
+
+	// The fog over the uncharted tile: the game's own map, as far as the player has uncovered it.
+	// None while the game has no fog of war (in the editor).
+	const FSlateBrush* RevealedFog(FieldSurveyor::Domain::Tile Tile) const;
+	// Shows this revealed map instead of the game's, from now on (for specs).
+	void UseRevealedMap(const FieldSurveyor::Domain::RevealedMap& Map);
 
 	// What each building that fits the node gets from it, for its tooltip.
 	std::vector<FieldSurveyor::Domain::ExtractionRow> ExtractionFor(const FieldSurveyor::Domain::Node& Node) const;
@@ -93,6 +100,13 @@ public:
 
 private:
 	void DescribeFlowsheets(const UWorld* World);
+	void ReadRevealedMap(UWorld* World);
+
+	FFSRevealedMapImage Revealed;
+	bool bHasRevealed = false;
+	bool bRevealedOverride = false;
+	uint32 RevealedCrc = 0;
+	double SinceRevealedRead = 0.0;
 
 	mutable std::map<FieldSurveyor::Domain::ResourceId, bool> FluidResources;
 	bool bFieldArchitect = false;

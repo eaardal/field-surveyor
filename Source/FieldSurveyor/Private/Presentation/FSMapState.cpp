@@ -2,6 +2,9 @@
 
 #include "Infrastructure/FSWorldReader.h"
 
+#include "FieldSurveyor.h"
+#include "Misc/Crc.h"
+
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -20,6 +23,34 @@ namespace
 	constexpr double SlowReadSeconds = 0.5;
 	// Field Architect works a Flowsheet out to describe it: asked less often.
 	constexpr double DescribeSeconds = 2.0;
+	// The fog of war changes as the player walks; a megabyte to look over, so not every frame.
+	constexpr double RevealedReadSeconds = 2.0;
+
+	// Which of the fog of war's bytes hold what is not yet settled from the game's code: say
+	// once what each channel holds, for the game's log.
+	void LogFogChannels(const TArray<uint8>& Raw)
+	{
+		static bool bLogged = false;
+		if (bLogged || Raw.Num() % 4 != 0)
+		{
+			return;
+		}
+		bLogged = true;
+		for (int32 Channel = 0; Channel < 4; ++Channel)
+		{
+			uint8 Lowest = 255;
+			uint8 Highest = 0;
+			uint64 Sum = 0;
+			for (int32 Index = Channel; Index < Raw.Num(); Index += 4)
+			{
+				Lowest = FMath::Min(Lowest, Raw[Index]);
+				Highest = FMath::Max(Highest, Raw[Index]);
+				Sum += Raw[Index];
+			}
+			UE_LOG(LogFieldSurveyor, Log, TEXT("Fog of war: %d bytes, channel %d from %d to %d, mean %.1f"), Raw.Num(),
+			       Channel, Lowest, Highest, static_cast<double>(Sum) / (Raw.Num() / 4));
+		}
+	}
 }
 
 void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
@@ -61,6 +92,13 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 	{
 		SinceDescribed = 0.0;
 		DescribeFlowsheets(World);
+	}
+
+	SinceRevealedRead += DeltaSeconds;
+	if (!bRevealedOverride && (!bHasRevealed || SinceRevealedRead >= RevealedReadSeconds))
+	{
+		SinceRevealedRead = 0.0;
+		ReadRevealedMap(World);
 	}
 
 	NowSeconds = Survey->NowSeconds();
@@ -191,4 +229,42 @@ std::vector<Domain::ExtractionRow> FFSMapState::ExtractionFor(const Domain::Node
 		Known = FluidResources.emplace(Node.Resource, FFSWorldReader::IsFluid(Node.Resource)).first;
 	}
 	return Domain::ExtractionTable(Node, Known->second, Extractors, Multipliers);
+}
+
+void FFSMapState::ReadRevealedMap(UWorld* World)
+{
+	const TArray<uint8>* Raw = FFSWorldReader::FogOfWar(World);
+	if (!Raw)
+	{
+		return;
+	}
+	const uint32 Crc = FCrc::MemCrc32(Raw->GetData(), Raw->Num());
+	if (bHasRevealed && Crc == RevealedCrc)
+	{
+		return;
+	}
+	LogFogChannels(*Raw);
+	const std::optional<Domain::RevealedMap> Map =
+		Domain::RevealedMapFromFogOfWar(std::span<const std::uint8_t>(Raw->GetData(), static_cast<size_t>(Raw->Num())));
+	if (!Map)
+	{
+		UE_LOG(LogFieldSurveyor, Warning, TEXT("Fog of war: %d bytes are no square image; the map shows no terrain on uncharted tiles"),
+		       Raw->Num());
+		return;
+	}
+	RevealedCrc = Crc;
+	Revealed.Update(*Map);
+	bHasRevealed = true;
+}
+
+void FFSMapState::UseRevealedMap(const Domain::RevealedMap& Map)
+{
+	bRevealedOverride = true;
+	Revealed.Update(Map);
+	bHasRevealed = true;
+}
+
+const FSlateBrush* FFSMapState::RevealedFog(Domain::Tile Tile) const
+{
+	return bHasRevealed ? Revealed.TileBrush(Tile) : nullptr;
 }

@@ -65,6 +65,10 @@ public:
 	// Whether the resource is a liquid or a gas.
 	static bool IsFluid(const FieldSurveyor::Domain::ResourceId& Resource);
 
+	// The game's fog of war, as its map manager keeps it (Domain::RevealedMapFromFogOfWar reads
+	// it); null when the game has none (in the editor).
+	static const TArray<uint8>* FogOfWar(UWorld* World);
+
 private:
 	static TSubclassOf<UFGResourceDescriptor> ResourceOf(const AFGResourceNodeBase* Node);
 };
