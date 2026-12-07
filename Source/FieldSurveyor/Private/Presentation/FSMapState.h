@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "Domain/ChartedTiles.h"
+#include "Domain/FlowsheetDescription.h"
 #include "Domain/MapFilter.h"
 #include "Domain/MapVisibility.h"
 #include "Domain/Node.h"
@@ -40,12 +41,26 @@ public:
 	// Whether the map draws the node now: shown by the survey and let through by the filters.
 	bool Shows(size_t NodeIndex) const;
 
+	// --- Field Architect, when installed
+
+	bool HasFieldArchitect() const { return bFieldArchitect; }
+	// The Flowsheet of the print in the station's Print tray, as Field Architect describes it.
+	const FieldSurveyor::Domain::FlowsheetDescription* PrintDescription() const;
+	const FieldSurveyor::Domain::FlowsheetDescription* Described(const FieldSurveyor::Domain::FlowsheetId& Flowsheet) const;
+	// The Flowsheet's name, or its id where Field Architect cannot say.
+	FString FlowsheetName(const FieldSurveyor::Domain::FlowsheetId& Flowsheet) const;
+	// Whether the node's resource is one the print's Flowsheet takes from the world.
+	bool IsWantedByPrint(const FieldSurveyor::Domain::Node& Node) const;
+
 	// Set by the player.
 	FFSMapView View;
 	FieldSurveyor::Domain::MapFilter Filter;
 	FieldSurveyor::Domain::ResourceSet SweepChoice;
 	std::optional<FieldSurveyor::Domain::Tile> SelectedTile;
 	std::optional<FieldSurveyor::Domain::NodeId> SelectedNode;
+	std::optional<FieldSurveyor::Domain::SourceNodeId> SelectedSource;
+	// The Flowsheet of the print in the station's tray (set by the station's screen); empty for none.
+	FString PrintFlowsheet;
 
 	// Read from the survey.
 	std::optional<FieldSurveyor::Domain::SurveyGrid> Grid;
@@ -63,8 +78,14 @@ public:
 	std::optional<FieldSurveyor::Domain::WorldPoint> Player;
 	double PlayerYaw = 0.0;
 	double NowSeconds = 0.0;
+	// Described by Field Architect: the print's Flowsheet and every pinned one.
+	std::map<FieldSurveyor::Domain::FlowsheetId, FieldSurveyor::Domain::FlowsheetDescription> Flowsheets;
 
 private:
+	void DescribeFlowsheets(const UWorld* World);
+
+	bool bFieldArchitect = false;
+	double SinceDescribed = 0.0;
 	bool bShowSweeps = true;
 	double SinceSlowRead = 0.0;
 	bool bRead = false;

@@ -16,6 +16,7 @@
 #include <set>
 #include <vector>
 
+#include "Application/PinCommands.h"
 #include "Survey/FSModConfiguration.h"
 #include "FSSurveySubsystem.generated.h"
 
@@ -79,6 +80,13 @@ public:
 	                                         const FieldSurveyor::Domain::PinTarget& Target);
 	bool Unpin(const FieldSurveyor::Domain::NodeId& Node);
 	// For pins of Flowsheets and Source nodes Field Architect reports gone.
+	// Pins the node to a Source node, as Field Architect describes the Flowsheet now: only a node
+	// of the Source node's resource. NoSuchSource when Field Architect cannot say.
+	FieldSurveyor::Application::PinToSourceResult PinToSource(const FieldSurveyor::Domain::NodeId& Node,
+		const FieldSurveyor::Domain::FlowsheetId& Flowsheet, const FieldSurveyor::Domain::SourceNodeId& Source);
+	// Asks Field Architect about every Flowsheet with pins, and drops the pins of Flowsheets and
+	// Source nodes it reports gone. Pins wait while it is not installed. True when pins dropped.
+	bool ReconcileWithFieldArchitect();
 	int32 DropFlowsheet(const FieldSurveyor::Domain::FlowsheetId& Flowsheet);
 	int32 KeepSourceNodes(const FieldSurveyor::Domain::FlowsheetId& Flowsheet,
 	                      const std::set<FieldSurveyor::Domain::SourceNodeId>& Existing);
@@ -112,6 +120,15 @@ private:
 	void Changed();
 	// Every few seconds on the server: drops sweeps that are over, publishes claimed state.
 	void Tick5s();
+
+public:
+	// "Pins for a Flowsheet", for Field Architect, which calls it through reflection with versioned
+	// JSON (FFSFieldArchitectLink, Docs/FieldArchitectLink.md): each Source node's pinned nodes,
+	// with the pin revision.
+	UFUNCTION()
+	FString PinsForFlowsheet(const FString& Request);
+
+private:
 	// On the server: the host's settings into the replicated fields.
 	void ReadSettings();
 	void PublishClaimed();

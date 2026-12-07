@@ -24,6 +24,7 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
 	TSharedPtr<FFSMapState> MapState() const { return State; }
 	TSharedPtr<SFSSurveyMap> Map() const { return MapWidget; }

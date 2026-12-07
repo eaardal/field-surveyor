@@ -214,11 +214,20 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 			const FVector2D IconBox = MarkerBox * 0.7;
 			Box(Out, Layer + 2, Geometry, At + (MarkerBox - IconBox) / 2.0, IconBox, Icon, FLinearColor(1.f, 1.f, 1.f, Brightness));
 		}
-		if (State->IsPinned(Node))
+		// Nodes of the resources the print's Flowsheet takes stand out with an amber ring.
+		if (State->IsWantedByPrint(Node))
+		{
+			const FVector2D Wanted = MarkerBox + FVector2D(6.0, 6.0);
+			Box(Out, Layer + 1, Geometry, At - FVector2D(3.0, 3.0), Wanted, MapShape(false, bRound),
+			    FSUiStyle::Warning * FLinearColor(1.f, 1.f, 1.f, Brightness));
+		}
+		// A pinned node carries a dot and its Flowsheet's name.
+		if (const std::optional<Domain::PinTarget> Pinned = State->Pins.TargetOf(Node.Id))
 		{
 			const FVector2D Pin(Marker * 0.4f, Marker * 0.4f);
-			Box(Out, Layer + 3, Geometry, At + FVector2D(Marker - Pin.X * 0.6, -Pin.Y * 0.4), Pin, MapShape(true, true),
-			    FSUiStyle::Selection * FLinearColor(1.f, 1.f, 1.f, Brightness));
+			const FLinearColor PinColor = FSUiStyle::Selection * FLinearColor(1.f, 1.f, 1.f, Brightness);
+			Box(Out, Layer + 3, Geometry, At + FVector2D(Marker - Pin.X * 0.6, -Pin.Y * 0.4), Pin, MapShape(true, true), PinColor);
+			Label(Out, Layer + 3, Geometry, At + FVector2D(Marker + 4.0, -2.0), State->FlowsheetName(Pinned->Flowsheet), PinColor);
 		}
 		if (State->SelectedNode && *State->SelectedNode == Node.Id)
 		{

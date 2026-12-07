@@ -8,6 +8,7 @@
 #include "GameObjects/FSArt.h"
 #include "GameObjects/FSItems.h"
 #include "Hologram/FGBuildableHologram.h"
+#include "Infrastructure/FSFieldArchitectLink.h"
 #include "Infrastructure/FSStationCredit.h"
 #include "Net/UnrealNetwork.h"
 #include "Presentation/FSSurveyStationWidget.h"
@@ -151,6 +152,7 @@ void AFSSurveyStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AFSSurveyStation, mPowerShards);
 	DOREPLIFETIME(AFSSurveyStation, mYellowSlugs);
 	DOREPLIFETIME(AFSSurveyStation, mPurpleSlugs);
+	DOREPLIFETIME(AFSSurveyStation, mPrint);
 	DOREPLIFETIME(AFSSurveyStation, mLastSweepStart);
 }
 
@@ -321,6 +323,63 @@ TArray<FItemAmount> AFSSurveyStation::HeldCredit() const
 	return Held;
 }
 
+FString AFSSurveyStation::PrintFlowsheet() const
+{
+	return FFSFieldArchitectLink::FlowsheetOf(mPrint).Get(FString());
+}
+
+void AFSSurveyStation::SetPrint(const FInventoryItem& Print)
+{
+	FlushNetDormancy();
+	mPrint = Print;
+	Changed();
+}
+
+bool AFSSurveyStation::InsertPrintFrom(UFGInventoryComponent* Inventory)
+{
+	if (!Inventory || !HasAuthority())
+	{
+		return false;
+	}
+	for (int32 Index = 0; Index < Inventory->GetSizeLinear(); ++Index)
+	{
+		FInventoryStack Stack;
+		if (!Inventory->GetStackFromIndex(Index, Stack) || !Stack.HasItems()
+			|| !FFSFieldArchitectLink::IsPrint(Stack.Item.GetItemClass()))
+		{
+			continue;
+		}
+		if (HasPrint() && !TakePrintBackTo(Inventory))
+		{
+			return false;
+		}
+		// Taken back to the same slot when there was room nowhere else: look again.
+		if (!Inventory->GetStackFromIndex(Index, Stack) || !FFSFieldArchitectLink::IsPrint(Stack.Item.GetItemClass()))
+		{
+			return false;
+		}
+		const FInventoryItem Print = Stack.Item;
+		Inventory->RemoveFromIndex(Index, 1);
+		SetPrint(Print);
+		return true;
+	}
+	return false;
+}
+
+bool AFSSurveyStation::TakePrintBackTo(UFGInventoryComponent* Inventory)
+{
+	if (!Inventory || !HasAuthority() || !HasPrint())
+	{
+		return false;
+	}
+	if (Inventory->AddStack(FInventoryStack(mPrint), false) < 1)
+	{
+		return false;
+	}
+	SetPrint(FInventoryItem());
+	return true;
+}
+
 void AFSSurveyStation::GetDismantleRefund_Implementation(TArray<FInventoryStack>& out_refund, bool noBuildCostEnabled) const
 {
 	Super::GetDismantleRefund_Implementation(out_refund, noBuildCostEnabled);
@@ -328,6 +387,10 @@ void AFSSurveyStation::GetDismantleRefund_Implementation(TArray<FInventoryStack>
 	for (const FItemAmount& Credit : HeldCredit())
 	{
 		out_refund.Add(FInventoryStack(Credit.Amount, Credit.ItemClass));
+	}
+	if (HasPrint())
+	{
+		out_refund.Add(FInventoryStack(mPrint));
 	}
 }
 

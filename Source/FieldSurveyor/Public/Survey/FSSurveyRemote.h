@@ -33,6 +33,11 @@ public:
 	void ServerSweep(AFSSurveyStation* Station, const TArray<FString>& Resources);
 	UFUNCTION(Server, Reliable)
 	void ServerChart(AFSSurveyStation* Station, int32 Tile);
+	// The station's Print tray: the player's first Flowsheet Print in, or the print back.
+	UFUNCTION(Server, Reliable)
+	void ServerInsertPrint(AFSSurveyStation* Station);
+	UFUNCTION(Server, Reliable)
+	void ServerTakeBackPrint(AFSSurveyStation* Station);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 

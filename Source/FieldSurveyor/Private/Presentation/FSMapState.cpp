@@ -4,14 +4,20 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSFieldArchitectLink.h"
+#include "Infrastructure/FSText.h"
 #include "Kismet/GameplayStatics.h"
 #include "Survey/FSSurveySubsystem.h"
+
+#include <set>
 
 using namespace FieldSurveyor;
 
 namespace
 {
 	constexpr double SlowReadSeconds = 0.5;
+	// Field Architect works a Flowsheet out to describe it: asked less often.
+	constexpr double DescribeSeconds = 2.0;
 }
 
 void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
@@ -25,6 +31,7 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 	}
 
 	SinceSlowRead += DeltaSeconds;
+	SinceDescribed += DeltaSeconds;
 	if (!bRead || SinceSlowRead >= SlowReadSeconds)
 	{
 		bRead = true;
@@ -34,11 +41,19 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 		Scannable = Survey->Scannable();
 		Pins = Survey->Pins();
 		Uplink = Survey->Uplink();
+		bFieldArchitect = FFSFieldArchitectLink::FindSubsystem(World) != nullptr;
 		Stations.Reset();
 		for (TActorIterator<AFSSurveyStation> It(World); It; ++It)
 		{
 			Stations.Add(FVector2D(It->GetActorLocation()));
 		}
+	}
+
+	const bool bPrintUndescribed = !PrintFlowsheet.IsEmpty() && !PrintDescription();
+	if (bFieldArchitect && (SinceDescribed >= DescribeSeconds || bPrintUndescribed))
+	{
+		SinceDescribed = 0.0;
+		DescribeFlowsheets(World);
 	}
 
 	NowSeconds = Survey->NowSeconds();
@@ -97,6 +112,62 @@ const Domain::Node* FFSMapState::FindNode(const Domain::NodeId& Id) const
 		}
 	}
 	return nullptr;
+}
+
+void FFSMapState::DescribeFlowsheets(const UWorld* World)
+{
+	std::set<Domain::FlowsheetId> Wanted;
+	if (!PrintFlowsheet.IsEmpty())
+	{
+		Wanted.insert(Domain::FlowsheetId{FSText::ToStd(PrintFlowsheet)});
+	}
+	for (const Domain::Pin& Pin : Pins.All())
+	{
+		Wanted.insert(Pin.Target.Flowsheet);
+	}
+	Flowsheets.clear();
+	for (const Domain::FlowsheetId& Flowsheet : Wanted)
+	{
+		FFSFieldArchitectLink::FDescribed Answer = FFSFieldArchitectLink::Describe(World, Flowsheet);
+		if (Answer.Description)
+		{
+			Flowsheets.emplace(Flowsheet, std::move(*Answer.Description));
+		}
+	}
+}
+
+const Domain::FlowsheetDescription* FFSMapState::Described(const Domain::FlowsheetId& Flowsheet) const
+{
+	const auto Found = Flowsheets.find(Flowsheet);
+	return Found == Flowsheets.end() ? nullptr : &Found->second;
+}
+
+const Domain::FlowsheetDescription* FFSMapState::PrintDescription() const
+{
+	return PrintFlowsheet.IsEmpty() ? nullptr : Described(Domain::FlowsheetId{FSText::ToStd(PrintFlowsheet)});
+}
+
+FString FFSMapState::FlowsheetName(const Domain::FlowsheetId& Flowsheet) const
+{
+	const Domain::FlowsheetDescription* Description = Described(Flowsheet);
+	return FSText::From(Description && !Description->Name.empty() ? Description->Name : Flowsheet.Value());
+}
+
+bool FFSMapState::IsWantedByPrint(const Domain::Node& Node) const
+{
+	const Domain::FlowsheetDescription* Print = PrintDescription();
+	if (!Print)
+	{
+		return false;
+	}
+	for (const Domain::SourceNode& Source : Print->Sources)
+	{
+		if (Source.Resource == Node.Resource)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool FFSMapState::Shows(size_t NodeIndex) const

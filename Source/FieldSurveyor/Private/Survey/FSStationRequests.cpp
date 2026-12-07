@@ -95,13 +95,45 @@ namespace FSStationRequests
 		}
 	}
 
+	void InsertPrint(AFSSurveyStation* Station, APlayerController* Player)
+	{
+		if (!Station)
+		{
+			return;
+		}
+		if (IsServer(Station))
+		{
+			(void)Station->InsertPrintFrom(InventoryOf(Player));
+		}
+		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
+		{
+			Remote->ServerInsertPrint(Station);
+		}
+	}
+
+	void TakeBackPrint(AFSSurveyStation* Station, APlayerController* Player)
+	{
+		if (!Station)
+		{
+			return;
+		}
+		if (IsServer(Station))
+		{
+			(void)Station->TakePrintBackTo(InventoryOf(Player));
+		}
+		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
+		{
+			Remote->ServerTakeBackPrint(Station);
+		}
+	}
+
 	void Pin(const UObject* WorldContext, const Domain::NodeId& Node, const Domain::PinTarget& Target)
 	{
 		if (IsServer(WorldContext))
 		{
 			if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(WorldContext))
 			{
-				(void)Survey->PinNode(Node, Target);
+				(void)Survey->PinToSource(Node, Target.Flowsheet, Target.Source);
 			}
 		}
 		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(WorldContext))

@@ -18,6 +18,8 @@ namespace FSStationRequests
 	FIELDSURVEYOR_API void TakeBackCredit(AFSSurveyStation* Station, APlayerController* Player);
 	FIELDSURVEYOR_API void Sweep(AFSSurveyStation* Station, APlayerController* Player, const FieldSurveyor::Domain::ResourceSet& Chosen);
 	FIELDSURVEYOR_API void Chart(AFSSurveyStation* Station, APlayerController* Player, FieldSurveyor::Domain::Tile Tile);
+	FIELDSURVEYOR_API void InsertPrint(AFSSurveyStation* Station, APlayerController* Player);
+	FIELDSURVEYOR_API void TakeBackPrint(AFSSurveyStation* Station, APlayerController* Player);
 	FIELDSURVEYOR_API void Pin(const UObject* WorldContext, const FieldSurveyor::Domain::NodeId& Node,
 	                           const FieldSurveyor::Domain::PinTarget& Target);
 	FIELDSURVEYOR_API void Unpin(const UObject* WorldContext, const FieldSurveyor::Domain::NodeId& Node);

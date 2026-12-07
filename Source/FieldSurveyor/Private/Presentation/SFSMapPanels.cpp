@@ -286,9 +286,18 @@ FText SFSSelectionPanel::NodeText() const
 			                              Claimed(Satellite.Claimed)));
 		}
 	}
-	if (State->IsPinned(*Node))
+	if (const std::optional<Domain::PinTarget> Pinned = State->Pins.TargetOf(Node->Id))
 	{
-		Text.AppendLine(LOCTEXT("PinnedNode", "Pinned to a Flowsheet."));
+		const Domain::FlowsheetDescription* Flowsheet = State->Described(Pinned->Flowsheet);
+		const Domain::SourceNode* Source = Flowsheet ? Flowsheet->FindSource(Pinned->Source) : nullptr;
+		Text.AppendLine(FText::Format(LOCTEXT("PinnedTo", "Pinned to {0}{1}."), FText::FromString(State->FlowsheetName(Pinned->Flowsheet)),
+		                              Source ? FText::Format(LOCTEXT("PinnedSource", ", its {0} Source node"), FSResourceInfo::Name(Source->Resource))
+		                                     : FText()));
+		if (Source && Domain::PurityDiffers(*Node, *Source))
+		{
+			Text.AppendLine(FText::Format(LOCTEXT("PurityMismatch", "The plan counts on {0}; this node is {1}."),
+			                              FSResourceInfo::PurityName(Source->PlannedPurity), FSResourceInfo::PurityName(Node->Purity)));
+		}
 	}
 	return Text.ToText();
 }

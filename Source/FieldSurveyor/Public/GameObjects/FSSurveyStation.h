@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Buildables/FGBuildableFactory.h"
+#include "FGInventoryComponent.h"
 #include "ItemAmount.h"
 
 #include "Application/StationCommands.h"
@@ -53,6 +54,19 @@ public:
 	// What the slots hold, as the game's items: handed back when the station is dismantled.
 	TArray<FItemAmount> HeldCredit() const;
 
+	// --- The Print tray: one Field Architect Flowsheet Print, kept whole until taken back
+
+	bool HasPrint() const { return mPrint.IsValid(); }
+	// The Flowsheet the print in the tray shows; empty without one.
+	FString PrintFlowsheet() const;
+	// On the server: moves the first Flowsheet Print in the inventory into the tray, after giving
+	// back the one there. False when there is none, or no room for the old one.
+	bool InsertPrintFrom(UFGInventoryComponent* Inventory);
+	// On the server: gives the print back, when the inventory has room.
+	bool TakePrintBackTo(UFGInventoryComponent* Inventory);
+	// Puts an item in the tray, or empties it (an invalid item).
+	void SetPrint(const FInventoryItem& Print);
+
 	// --- Sweeping and charting, on the server
 
 	FieldSurveyor::Application::SweepConditions SweepConditions() const;
@@ -100,6 +114,9 @@ protected:
 	int32 mYellowSlugs = 0;
 	UPROPERTY(SaveGame, ReplicatedUsing = OnRep_Slots)
 	int32 mPurpleSlugs = 0;
+
+	UPROPERTY(SaveGame, ReplicatedUsing = OnRep_Slots)
+	FInventoryItem mPrint;
 
 	// Server time of this station's last sweep; below 0 for none. Not saved: server time starts
 	// again with every session.

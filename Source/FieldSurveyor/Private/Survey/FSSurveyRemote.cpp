@@ -20,9 +20,8 @@ void UFSSurveyRemote::ServerPin_Implementation(const FString& Node, const FStrin
 {
 	if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this))
 	{
-		(void)Survey->PinNode(Domain::NodeId{FSText::ToStd(Node)},
-		                      Domain::PinTarget{Domain::FlowsheetId{FSText::ToStd(Flowsheet)},
-		                                        Domain::SourceNodeId{FSText::ToStd(SourceNode)}});
+		(void)Survey->PinToSource(Domain::NodeId{FSText::ToStd(Node)}, Domain::FlowsheetId{FSText::ToStd(Flowsheet)},
+		                          Domain::SourceNodeId{FSText::ToStd(SourceNode)});
 	}
 }
 
@@ -72,6 +71,24 @@ void UFSSurveyRemote::ServerChart_Implementation(AFSSurveyStation* Station, int3
 	if (Station && Chosen)
 	{
 		(void)Station->Chart(*Chosen);
+	}
+}
+
+void UFSSurveyRemote::ServerInsertPrint_Implementation(AFSSurveyStation* Station)
+{
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
+	if (Station && Player)
+	{
+		(void)Station->InsertPrintFrom(Player->GetInventory());
+	}
+}
+
+void UFSSurveyRemote::ServerTakeBackPrint_Implementation(AFSSurveyStation* Station)
+{
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
+	if (Station && Player)
+	{
+		(void)Station->TakePrintBackTo(Player->GetInventory());
 	}
 }
 

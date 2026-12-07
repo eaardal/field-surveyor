@@ -8,6 +8,7 @@
 #include "Presentation/FSUiStyle.h"
 #include "Presentation/FSUiWidgets.h"
 #include "Presentation/SFSCrtOverlay.h"
+#include "Presentation/SFSFlowsheetPanel.h"
 #include "Presentation/SFSMapPanels.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Survey/FSStationRequests.h"
@@ -113,6 +114,10 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 							[
 								SNew(SFSSelectionPanel).State(State)
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
+							[
+								SNew(SFSFlowsheetPanel).State(State).Station(Station).Player(Player.Get())
 							])
 					]
 				]
@@ -123,6 +128,12 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 			SNew(SFSCrtOverlay)
 		]
 	];
+}
+
+void SFSSurveyScreen::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	const AFSSurveyStation* Held = Station.Get();
+	State->PrintFlowsheet = Held ? Held->PrintFlowsheet() : FString();
 }
 
 TSharedRef<SWidget> SFSSurveyScreen::MakeStatusPanel()
