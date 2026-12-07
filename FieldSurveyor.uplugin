@@ -17,6 +17,11 @@
 	"SemVersion": "0.0.1",
 	"Modules": [
 		{
+			"Name": "FieldSurveyorCore",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "FieldSurveyor",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

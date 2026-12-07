@@ -18,11 +18,17 @@ link between the mods is that session's work: write it a spec instead.
 
 - The repo is the Unreal plugin: `FieldSurveyor.uplugin` at the root, linked into this mod's own
   copy of the SML starter project as `Mods/FieldSurveyor`.
-- `Source/FieldSurveyor/` is the game module (from Alpakit's C++ template). `UFSGameWorldModule`
-  is its root game world module (`bRootModule = true`), which SML finds and which holds the mod's
-  subsystems.
-- Planned (see the plan's Architecture): a `FieldSurveyorCore` module with a pure C++20 domain and
-  application layer, tested with Catch2 in a standalone CMake build, as in Field Architect.
+- `Source/FieldSurveyorCore/` is the pure C++20 core, an Unreal module that the standalone CMake
+  build (`CMakeLists.txt`) also compiles. `Domain/`: the grid and its tiles, charted tiles, nodes,
+  sweeps and blip fading, what the map shows (`VisibilityOf`), the Power slot's spend order, and
+  the pins (`PinBoard`). `Application/`: the station's commands (`ChartTile`, `StartSweep`) and
+  the `StationCredit` port they are paid through. `Private/` holds only the module boilerplate.
+- `Tests/` holds the core's Catch2 tests, mirroring `Source/` (e.g. `Tests/Domain/SweepTests.cpp`).
+  Fakes are hand-written, in `Tests/Fakes/`.
+- `Source/FieldSurveyor/` is the game module (from Alpakit's C++ template): game objects, game
+  adapters and presentation, depending on FactoryGame, SML and FieldSurveyorCore.
+  `UFSGameWorldModule` is its root game world module (`bRootModule = true`), which SML finds and
+  which holds the mod's subsystems.
 - This mod's starter project: `~/dev/git/satisfactorymodding/SML-Surveyor`, a
   copy of Field Architect's (`.../SatisfactoryModLoader`) made by `Scripts/setup-starter-project.sh`.
   Keep its path short. The Win64 build runs MSVC under wine, which fails (LNK1104) on paths over
@@ -54,6 +60,10 @@ See Field Architect's `FAGameWorldModule.cpp`, `FieldArchitect.cpp` and `FAConte
 ## Build, test, package
 
 ```sh
+# The core: configure, build and run all tests, in seconds. Then one tag at a time:
+distrobox enter sfmod -- cmake --workflow --preset dev
+distrobox enter sfmod -- ./build/dev/FieldSurveyorCoreTests "[Sweep]"
+
 P=$HOME/dev/git/satisfactorymodding/SML-Surveyor
 export UE_WINE_MSVC=$HOME/msvc-wine-17.8
 
@@ -115,6 +125,20 @@ script. Without it a build fails at once with `ConflictingInstance`.
   To name the call targets, map them back through the export table, and the import thunks
   (`# 0x...` comments) through the import table. A short Python script does it. Take
   conclusions from this, not code.
+
+## Rules for the core (Domain and Application)
+
+- Test-first, with Catch2 v3 (Fedora's `catch-devel` in the container; CMake downloads it if missing).
+- No Unreal headers, UObjects or Unreal containers: the code must build in the standalone CMake build.
+- Each module builds as its own shared library with hidden symbols. Mark a class or free function
+  that has code in a .cpp with `FS_CORE_API` (`Domain/CoreApi.h`). Header-only code needs nothing.
+  Missing marks show up only in the Unreal link, never in CMake.
+- No exceptions and no RTTI. Report failure through return values (`std::optional`, a result enum).
+- Warnings are errors in CMake (`-Wall -Wextra -Wpedantic -Wconversion -Wshadow`).
+- Namespaces `FieldSurveyor::Domain` and `FieldSurveyor::Application`. Types and methods in
+  PascalCase, as in Unreal.
+- Times are server seconds (`double`). World points are centimetres, with Y growing down the map,
+  so north is -Y (`Domain/WorldPoint.h`).
 
 ## Unreal and Satisfactory lessons from Field Architect
 

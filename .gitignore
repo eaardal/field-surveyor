@@ -9,7 +9,7 @@ DerivedDataCache/
 /.vscode/
 *.code-workspace
 
-# Standalone CMake build, if the mod gets one
+# Standalone CMake build of the core
 /build/
 /compile_commands.json
 

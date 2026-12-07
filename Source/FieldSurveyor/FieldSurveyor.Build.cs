@@ -38,5 +38,7 @@ public class FieldSurveyor : ModuleRules
 			PublicDependencyModuleNames.Add("AnimGraph");
 		}
 		PublicDependencyModuleNames.AddRange(new string[] {"FactoryGame", "SML"});
+		// The pure C++ core: Domain and Application.
+		PublicDependencyModuleNames.Add("FieldSurveyorCore");
 	}
 }
