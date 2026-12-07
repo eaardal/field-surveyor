@@ -175,6 +175,8 @@ script. Without it a build fails at once with `ConflictingInstance`.
   be unique across the module.
 - A class or function that another module calls, with code in a .cpp, needs the module's API
   macro. Missing ones show up only at link time.
+- Windows headers define `near` and `far` as empty macros, so never name anything that: the Win64
+  build alone fails on it (`auto near = ...` becomes `auto = ...`).
 
 **The cooked game:**
 - Class default objects sit in the GC's disregard pool, whose references are never followed. An

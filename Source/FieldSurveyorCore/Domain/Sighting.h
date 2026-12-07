@@ -12,19 +12,19 @@ namespace FieldSurveyor::Domain
     // Well's satellites.
     constexpr bool IsInSight(const Node& node, WorldPoint player)
     {
-        auto near = [player](WorldPoint at)
+        auto inRange = [player](WorldPoint at)
         {
             const double dx = at.X - player.X;
             const double dy = at.Y - player.Y;
             return dx * dx + dy * dy <= SightRangeCm * SightRangeCm;
         };
-        if (near(node.Location))
+        if (inRange(node.Location))
         {
             return true;
         }
         for (const WellSatellite& satellite : node.Satellites)
         {
-            if (near(satellite.Location))
+            if (inRange(satellite.Location))
             {
                 return true;
             }
