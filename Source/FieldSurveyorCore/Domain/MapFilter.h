@@ -12,7 +12,7 @@
 
 namespace FieldSurveyor::Domain
 {
-    // The Survey Map's filters: resource toggles, plus claimed, unclaimed and pinned.
+    // The Survey Map's filters: resource and purity toggles, plus claimed, unclaimed and pinned.
     struct MapFilter
     {
         // Resources toggled off.
@@ -21,6 +21,30 @@ namespace FieldSurveyor::Domain
         bool ShowUnclaimed = true;
         // Only nodes that hold a pin.
         bool PinnedOnly = false;
+        bool ShowImpure = true;
+        bool ShowNormal = true;
+        bool ShowPure = true;
+
+        bool ShowsPurity(Purity purity) const
+        {
+            switch (purity)
+            {
+            case Purity::Impure: return ShowImpure;
+            case Purity::Normal: return ShowNormal;
+            case Purity::Pure: return ShowPure;
+            }
+            return true;
+        }
+
+        void ShowPurity(Purity purity, bool show)
+        {
+            switch (purity)
+            {
+            case Purity::Impure: ShowImpure = show; break;
+            case Purity::Normal: ShowNormal = show; break;
+            case Purity::Pure: ShowPure = show; break;
+            }
+        }
 
         // Whether the claimed and pinned filters let the node through, whatever its resource.
         bool ShowsState(const Node& node, bool pinned) const
@@ -32,9 +56,10 @@ namespace FieldSurveyor::Domain
             return node.Claimed ? ShowClaimed : ShowUnclaimed;
         }
 
+        // A Resource Well goes by its own purity, as the counts do.
         bool Shows(const Node& node, bool pinned) const
         {
-            return !Hidden.contains(node.Resource) && ShowsState(node, pinned);
+            return !Hidden.contains(node.Resource) && ShowsPurity(node.Purity) && ShowsState(node, pinned);
         }
     };
 
@@ -60,8 +85,8 @@ namespace FieldSurveyor::Domain
     };
 
     // The list beside the map: the nodes it shows (charted, or lit by a sweep), counted by
-    // resource and purity. The claimed and pinned filters apply, the resource toggles do not, so
-    // a resource toggled off still says how many of it the map would show. `visibility` matches
+    // resource and purity. The claimed and pinned filters apply, the resource and purity toggles do
+    // not, so a resource or purity toggled off still says how many of it the map would show. `visibility` matches
     // `nodes` one for one; nodes past its end are not counted.
     FS_CORE_API std::map<ResourceId, PurityCounts> CountShown(std::span<const Node> nodes,
         std::span<const MarkerVisibility> visibility, const MapFilter& filter, const PinBoard& pins);

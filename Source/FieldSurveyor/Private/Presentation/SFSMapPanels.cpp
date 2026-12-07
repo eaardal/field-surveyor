@@ -17,15 +17,50 @@ using namespace FieldSurveyor;
 namespace
 {
 	constexpr float ListIconSize = 20.f;
-	constexpr float CountColumnWidth = 26.f;
+	constexpr float CountColumnWidth = 36.f;
+	// A count in a purity toggled off.
+	constexpr float HiddenPurityOpacity = 0.3f;
 
-	TSharedRef<SWidget> CountCell(const TAttribute<FText>& Text, const FLinearColor& Color)
+	TSharedRef<SWidget> CountCell(const TAttribute<FText>& Text, const TAttribute<FSlateColor>& Color)
 	{
 		return SNew(SBox)
 			.WidthOverride(CountColumnWidth)
 			.HAlign(HAlign_Right)
 			[
 				SNew(STextBlock).Text(Text).Font(FSUiStyle::Font(10, true)).ColorAndOpacity(Color)
+			];
+	}
+
+	// A purity column's colour, faint while the purity is toggled off.
+	TAttribute<FSlateColor> PurityColumnColor(const TSharedPtr<FFSMapState>& Shared, Domain::Purity Purity, const FLinearColor& Color)
+	{
+		return TAttribute<FSlateColor>::CreateLambda([Shared, Purity, Color]()
+		{
+			return FSlateColor(Shared->Filter.ShowsPurity(Purity) ? Color : Color.CopyWithNewOpacity(HiddenPurityOpacity));
+		});
+	}
+
+	// A purity column's heading: its letter, with a box that shows or hides the purity on the map.
+	TSharedRef<SWidget> PurityColumnToggle(const TSharedPtr<FFSMapState>& Shared, Domain::Purity Purity, const FText& Letter,
+	                                       const FLinearColor& Color)
+	{
+		return SNew(SBox)
+			.WidthOverride(CountColumnWidth)
+			.HAlign(HAlign_Right)
+			[
+				SNew(SCheckBox)
+				.ToolTipText(FText::Format(LOCTEXT("PurityToggleTip", "Show {0} nodes on the map"), FSResourceInfo::PurityName(Purity)))
+				.IsChecked_Lambda([Shared, Purity]()
+				{
+					return Shared->Filter.ShowsPurity(Purity) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+				})
+				.OnCheckStateChanged_Lambda([Shared, Purity](ECheckBoxState Checked)
+				{
+					Shared->Filter.ShowPurity(Purity, Checked == ECheckBoxState::Checked);
+				})
+				[
+					SNew(STextBlock).Text(Letter).Font(FSUiStyle::Font(10, true)).ColorAndOpacity(Color)
+				]
 			];
 	}
 }
@@ -122,17 +157,17 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 			[
 				FSUi::Heading(LOCTEXT("Resources", "RESOURCES"))
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				CountCell(LOCTEXT("ImpureShort", "I"), FSUiStyle::Impure)
+				PurityColumnToggle(Shared, Domain::Purity::Impure, LOCTEXT("ImpureShort", "I"), FSUiStyle::Impure)
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				CountCell(LOCTEXT("NormalShort", "N"), FSUiStyle::Normal)
+				PurityColumnToggle(Shared, Domain::Purity::Normal, LOCTEXT("NormalShort", "N"), FSUiStyle::Normal)
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				CountCell(LOCTEXT("PureShort", "P"), FSUiStyle::Pure)
+				PurityColumnToggle(Shared, Domain::Purity::Pure, LOCTEXT("PureShort", "P"), FSUiStyle::Pure)
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
@@ -149,6 +184,7 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 		[
 			FSUi::Note(LOCTEXT("MapHint", "Counts are of the nodes the map shows: on charted tiles, and lit by a sweep. "
+			                              "Untick I, N or P to hide impure, normal or pure nodes. "
 			                              "Hollow markers are unclaimed, solid ones claimed; Resource Wells are square."))
 		]
 	];
@@ -212,15 +248,15 @@ TSharedRef<SWidget> SFSMapFilterPanel::MakeRow(const Domain::ResourceId& Resourc
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			CountCell(Count(Domain::Purity::Impure), FSUiStyle::Impure)
+			CountCell(Count(Domain::Purity::Impure), PurityColumnColor(Shared, Domain::Purity::Impure, FSUiStyle::Impure))
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			CountCell(Count(Domain::Purity::Normal), FSUiStyle::Normal)
+			CountCell(Count(Domain::Purity::Normal), PurityColumnColor(Shared, Domain::Purity::Normal, FSUiStyle::Normal))
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			CountCell(Count(Domain::Purity::Pure), FSUiStyle::Pure)
+			CountCell(Count(Domain::Purity::Pure), PurityColumnColor(Shared, Domain::Purity::Pure, FSUiStyle::Pure))
 		];
 }
 

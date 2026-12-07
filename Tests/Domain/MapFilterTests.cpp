@@ -110,3 +110,30 @@ TEST_CASE("Counting skips nodes without a visibility", "[MapFilter]")
     const std::vector<MarkerVisibility> shown{Charted};
     CHECK(CountShown(nodes, shown, MapFilter{}, PinBoard{}).at(Iron).Total() == 1);
 }
+
+TEST_CASE("A purity toggled off hides its nodes of every resource", "[MapFilter]")
+{
+    MapFilter filter;
+    filter.ShowPurity(Purity::Impure, false);
+    CHECK_FALSE(filter.ShowsPurity(Purity::Impure));
+    CHECK(filter.ShowsPurity(Purity::Normal));
+    CHECK_FALSE(filter.Shows(MakeNode("a", Iron, Purity::Impure, false), false));
+    CHECK_FALSE(filter.Shows(MakeNode("b", Copper, Purity::Impure, true), false));
+    CHECK(filter.Shows(MakeNode("c", Iron, Purity::Normal, false), false));
+    CHECK(filter.Shows(MakeNode("d", Iron, Purity::Pure, false), false));
+
+    filter.ShowPurity(Purity::Impure, true);
+    CHECK(filter.Shows(MakeNode("a", Iron, Purity::Impure, false), false));
+}
+
+TEST_CASE("The counts still count a purity toggled off, as they do a resource", "[MapFilter]")
+{
+    const std::vector<Node> nodes{MakeNode("a", Iron, Purity::Pure, false), MakeNode("b", Iron, Purity::Impure, false)};
+    const std::vector<MarkerVisibility> visibility{Charted, Charted};
+    MapFilter filter;
+    filter.ShowPurity(Purity::Pure, false);
+
+    const auto counts = CountShown(nodes, visibility, filter, PinBoard{});
+
+    CHECK(counts.at(Iron) == PurityCounts{.Impure = 1, .Normal = 0, .Pure = 1});
+}

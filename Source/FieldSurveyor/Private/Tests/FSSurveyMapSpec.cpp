@@ -160,6 +160,19 @@ void FFSSurveyMapSpec::Define()
 			State->Filter.Hidden = {MappedIron};
 			Screen->Map()->SelectAt(Local, MapWidget);
 			TestFalse(TEXT("hidden by the filter"), State->SelectedNode.has_value());
+
+			// Or by its purity's column, unticked.
+			State->Filter.Hidden.clear();
+			Screen->Map()->SelectAt(Local + FVector2D(2.0, -2.0), MapWidget);
+			const Domain::Node* Shown = State->SelectedNode ? State->FindNode(*State->SelectedNode) : nullptr;
+			if (TestNotNull(TEXT("shown again"), Shown))
+			{
+				const Domain::Purity Purity = Shown->Purity;
+				State->Filter.ShowPurity(Purity, false);
+				Screen->Map()->SelectAt(Local + FVector2D(2.0, -2.0), MapWidget);
+				TestFalse(TEXT("hidden by its purity"), State->SelectedNode.has_value());
+				TestEqual(TEXT("still counted"), State->Counts[MappedIron].Total(), 1);
+			}
 		});
 
 		It("lays the game's fog of war over uncharted tiles, clear where the player has been", [this]()
