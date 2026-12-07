@@ -1,0 +1,28 @@
+#include "Domain/StationPower.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace FieldSurveyor::Domain;
+
+TEST_CASE("At rest a station draws 1 MW, and 5 MW more for every charted tile", "[StationPower]")
+{
+    ChartedTiles charted;
+    CHECK(StationDrawMW(charted, false) == 1.0);
+    (void)charted.Chart(*Tile::At(0, 0));
+    CHECK(StationDrawMW(charted, false) == 6.0);
+    (void)charted.Chart(*Tile::At(3, 4));
+    CHECK(StationDrawMW(charted, false) == 11.0);
+}
+
+TEST_CASE("A sweep adds 100 MW to the draw for as long as its arm turns", "[StationPower]")
+{
+    ChartedTiles charted;
+    CHECK(StationDrawMW(charted, true) == 101.0);
+    (void)charted.Chart(*Tile::At(2, 2));
+    CHECK(StationDrawMW(charted, true) == 106.0);
+}
+
+TEST_CASE("With the whole planet charted, a station draws 181 MW at rest", "[StationPower]")
+{
+    CHECK(StationDrawMW(ChartedTiles::FromMask(~std::uint64_t{0}), false) == 181.0);
+}

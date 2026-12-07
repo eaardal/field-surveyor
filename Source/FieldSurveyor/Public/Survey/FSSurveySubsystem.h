@@ -65,8 +65,11 @@ public:
 	// Server time, which sweeps are timed in.
 	double NowSeconds() const;
 
-	// Coupons to chart a tile (the mod setting, 5 by default).
+	// Coupons to chart the next tile: 1 for the first, 1 more for each after, up to the most a
+	// tile costs (Domain::NextTilePrice).
 	int32 TilePrice() const;
+	// The most a tile costs (the mod setting, 5 by default).
+	int32 MostTilePrice() const { return mTilePrice; }
 
 	// --- Changes, on the server only (the station and UFSSurveyRemote call these)
 
@@ -155,7 +158,7 @@ private:
 	UPROPERTY(Replicated)
 	int32 mClaimedNodeCount = 0;
 
-	// The host's tile price (UFSModConfiguration), so every player sees what charting costs.
+	// The host's most a tile costs (UFSModConfiguration), so every player sees what charting costs.
 	UPROPERTY(Replicated)
 	int32 mTilePrice = UFSModConfiguration::DefaultTilePrice;
 

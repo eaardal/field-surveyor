@@ -1,5 +1,7 @@
 #include "Survey/FSSurveySubsystem.h"
 
+#include "Domain/TilePrice.h"
+
 #include "Survey/FSModConfiguration.h"
 #include "Infrastructure/FSFieldArchitectLink.h"
 
@@ -163,7 +165,7 @@ double AFSSurveySubsystem::NowSeconds() const
 
 int32 AFSSurveySubsystem::TilePrice() const
 {
-	return mTilePrice;
+	return Domain::NextTilePrice(Charted(), mTilePrice);
 }
 
 void AFSSurveySubsystem::ReadSettings()

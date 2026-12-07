@@ -74,11 +74,20 @@ void FFSSurveyStationSpec::Define()
 		TestTrue(TEXT("the screen builds"), Screen->GetChildren()->Num() > 0);
 	});
 
-	It("draws 1 MW at rest and 100 MW while it sweeps", [this]()
+	It("draws 1 MW at rest, 5 MW more for every charted tile, and 100 MW more while it sweeps", [this]()
 	{
-		TestEqual(TEXT("at rest"), Station->GetIdlePowerConsumption(), 1.f);
-		TestEqual(TEXT("sweeping"), Station->mPowerConsumption, 100.f);
+		TestEqual(TEXT("at rest, nothing charted"), Station->GetIdlePowerConsumption(), 1.f);
+		TestEqual(TEXT("sweeping, nothing charted"), Station->GetProducingPowerConsumptionBase(), 101.f);
+		TestTrue(TEXT("runs on power"), Station->RunsOnPower());
 		TestFalse(TEXT("not sweeping yet"), Station->CanProduce_Implementation());
+
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 3;
+		(void)Station->Chart(*Domain::Tile::At(0, 0), Payer);
+		(void)Station->Chart(*Domain::Tile::At(5, 5), Payer);
+		TestEqual(TEXT("at rest, two tiles kept up"), Station->GetIdlePowerConsumption(), 11.f);
+		TestEqual(TEXT("sweeping, two tiles kept up"), Station->GetProducingPowerConsumptionBase(), 111.f);
+		TestEqual(TEXT("what the screen shows"), Station->PowerDrawMW(), 11.f);
 	});
 
 	It("sweeps from the Space Elevator for one Power Slug the payer carries, and draws power while the arm turns", [this]()
@@ -115,7 +124,7 @@ void FFSSurveyStationSpec::Define()
 		FFSSpecPurse Payer;
 		Payer.CouponCount = 6;
 		TestTrue(TEXT("charted"), Station->Chart(*Domain::Tile::At(4, 1), Payer) == Application::ChartResult::Charted);
-		TestEqual(TEXT("one coupon left"), Payer.CouponCount, 1);
+		TestEqual(TEXT("the first tile's 1 coupon taken"), Payer.CouponCount, 5);
 		TestEqual(TEXT("nothing kept in the station"), Station->Coupons(), 0);
 		TestTrue(TEXT("charted for the whole save"), Survey->Charted().IsCharted(*Domain::Tile::At(4, 1)));
 		TestTrue(TEXT("not twice"), Station->Chart(*Domain::Tile::At(4, 1), Payer) == Application::ChartResult::AlreadyCharted);

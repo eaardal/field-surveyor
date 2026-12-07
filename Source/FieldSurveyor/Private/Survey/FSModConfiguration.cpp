@@ -18,9 +18,10 @@ UFSModConfiguration::UFSModConfiguration()
 
 	RootSection = CreateDefaultSubobject<UConfigPropertySection>(TEXT("RootSection"));
 	UConfigPropertyInteger* Price = CreateDefaultSubobject<UConfigPropertyInteger>(TEXT("TilePrice"));
-	Price->DisplayName = LOCTEXT("TilePriceName", "Tile price");
+	Price->DisplayName = LOCTEXT("TilePriceName", "Most coupons a tile costs");
 	Price->Tooltip = LOCTEXT("TilePriceTooltip",
-	                         "FICSIT Coupons to chart one tile of the Survey Map (36 tiles in all). 0 charts for free. "
+	                         "Charting the first tile of the Survey Map costs 1 FICSIT Coupon, the second 2, and so on up "
+	                         "to this, which every later tile costs: 170 for all 36 tiles at 5. 0 charts for free. "
 	                         "In multiplayer, the host's setting counts.");
 	Price->DefaultValue = DefaultTilePrice;
 	Price->Value = DefaultTilePrice;

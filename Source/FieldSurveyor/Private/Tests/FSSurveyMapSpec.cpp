@@ -182,9 +182,9 @@ void FFSSurveyMapSpec::Define()
 		It("opens a payment dialog for charting, paid from what the player carries", [this]()
 		{
 			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
-			Carried->CouponCount = 3;
 			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);
 			Screen->MapState()->SelectedTile = Domain::Tile::At(1, 1);
+			TestEqual(TEXT("the first tile costs 1"), Screen->TilePrice(), 1);
 			TestTrue(TEXT("short of coupons"), Screen->CheckChart() == Application::ChartResult::NotEnoughCoupons);
 			TestTrue(TEXT("the button still opens the dialog"), Screen->CanOpenChart());
 			Screen->OpenChartPayment();
@@ -192,12 +192,12 @@ void FFSSurveyMapSpec::Define()
 			{
 				return;
 			}
-			TestFalse(TEXT("cannot pay with 3 of 5"), Screen->Payment()->CanPay());
-			Carried->CouponCount = 5;
-			TestTrue(TEXT("can pay with 5"), Screen->Payment()->CanPay());
+			TestFalse(TEXT("cannot pay with none"), Screen->Payment()->CanPay());
+			Carried->CouponCount = 1;
+			TestTrue(TEXT("can pay with 1"), Screen->Payment()->CanPay());
 			Screen->Payment()->Cancel();
 			TestFalse(TEXT("closed"), Screen->Payment().IsValid());
-			TestEqual(TEXT("nothing taken"), Carried->CouponCount, 5);
+			TestEqual(TEXT("nothing taken"), Carried->CouponCount, 1);
 
 			Screen->MapState()->SelectedTile.reset();
 			TestFalse(TEXT("no tile, no dialog"), Screen->CanOpenChart());

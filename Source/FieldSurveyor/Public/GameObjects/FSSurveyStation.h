@@ -7,6 +7,7 @@
 
 #include "Application/StationCommands.h"
 #include "Domain/PowerItems.h"
+#include "Domain/StationPower.h"
 #include "Domain/Tile.h"
 
 #include "FSSurveyStation.generated.h"
@@ -16,8 +17,9 @@ class UFGPowerConnectionComponent;
 class UStaticMeshComponent;
 
 // The Survey Station: a radar cabinet with a dish on top. Its use key opens the Survey Map. It
-// sweeps the planet from the Space Elevator, drawing 100 MW while its arm turns (1 MW at rest),
-// and charts tiles. The player pays for each at the button, from what they carry.
+// sweeps the planet from the Space Elevator and charts tiles; the player pays for each at the
+// button, from what they carry. It keeps every charted tile up: 1 MW at rest and 5 MW for every
+// charted tile, and 100 MW more while a sweep's arm turns (Domain::StationDrawMW).
 //
 // Builds before payment at the button kept a player's credit in the station: what one still
 // holds (counts, saved and replicated with the building) is taken back from its screen, or
@@ -36,8 +38,11 @@ public:
 	// after engine init; each new station copies them in its constructor.
 	static void ConfigureDefaults();
 
-	static constexpr float IdlePowerMW = 1.f;
-	static constexpr float SweepPowerMW = 100.f;
+	static constexpr float SweepPowerMW = static_cast<float>(FieldSurveyor::Domain::StationPower::SweepMW);
+
+	// What the station draws now, at rest or sweeping: more for every charted tile.
+	float PowerDrawMW() const;
+	float PowerDrawMW(bool bSweeping) const;
 
 	// --- Credit left from builds before payment at the button
 
@@ -78,8 +83,11 @@ public:
 	// Fires when the credit, the Print tray or the sweep change, on the server and on clients.
 	FSimpleMulticastDelegate OnChanged;
 
-	// AFGBuildableFactory: the big draw while sweeping.
-	virtual float GetIdlePowerConsumption() const override { return IdlePowerMW; }
+	// AFGBuildableFactory: the station "produces" while its arm turns, drawing the sweep's power.
+	// The game sets a factory's draw only as it starts or stops producing, so the station sets it
+	// again when the charted tiles change (UpdatePowerDraw).
+	virtual float GetIdlePowerConsumption() const override { return PowerDrawMW(false); }
+	virtual float GetProducingPowerConsumptionBase() const override { return PowerDrawMW(true); }
 	virtual bool CanProduce_Implementation() const override { return IsSweeping(); }
 
 	virtual void BeginPlay() override;
@@ -135,6 +143,9 @@ private:
 	// Turns the dish while the arm turns, from a timer on every machine.
 	void StartDish();
 	void TurnDish();
+	// On the server: sets the power grid's draw to what the station needs now.
+	void UpdatePowerDraw();
 
 	FTimerHandle DishTimer;
+	FTimerHandle PowerTimer;
 };

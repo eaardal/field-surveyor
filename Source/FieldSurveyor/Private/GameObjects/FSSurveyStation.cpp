@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "FGInventoryComponent.h"
 #include "FGPowerConnectionComponent.h"
+#include "FGPowerInfoComponent.h"
 #include "FieldSurveyor.h"
 #include "GameObjects/FSArt.h"
 #include "GameObjects/FSItems.h"
@@ -39,6 +40,9 @@ namespace
 	const FVector PowerSocket(43.0, 0.0, 60.0);
 	// The control panel juts out to -55 at the front; the dish reaches 55 above its pivot.
 	const FBox ClearanceBox(FVector(-55.0, -51.0, 0.0), FVector(44.0, 51.0, 257.0));
+
+	// How often the server looks whether the station's draw has changed.
+	constexpr float PowerCheckSeconds = 1.f;
 
 	constexpr float DishTurnsPerSecond = 1.f / static_cast<float>(Domain::Sweep::ArmTurnSeconds);
 	constexpr float DishFramesPerSecond = 30.f;
@@ -79,7 +83,7 @@ AFSSurveyStation::AFSSurveyStation()
 	mIsUseable = true;
 	mInteractWidgetSoftClass = UFSSurveyStationWidget::StaticClass();
 
-	// Power: a small draw at rest, a big one while the arm turns.
+	// Power: a draw at rest that grows with the charted tiles, a big one more while the arm turns.
 	mPowerConsumption = SweepPowerMW;
 	mPowerConsumptionExponent = 1.f;
 	mMinimumProducingTime = 0.f;
@@ -153,6 +157,10 @@ void AFSSurveyStation::BeginPlay()
 	{
 		PowerConnection->SetPowerInfo(GetPowerInfo());
 	}
+	if (HasAuthority() && GetWorld())
+	{
+		GetWorld()->GetTimerManager().SetTimer(PowerTimer, this, &AFSSurveyStation::UpdatePowerDraw, PowerCheckSeconds, true);
+	}
 	StartDish();
 }
 
@@ -161,6 +169,7 @@ void AFSSurveyStation::EndPlay(const EEndPlayReason::Type Reason)
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(DishTimer);
+		GetWorld()->GetTimerManager().ClearTimer(PowerTimer);
 	}
 	Super::EndPlay(Reason);
 }
@@ -278,6 +287,32 @@ Application::ChartResult AFSSurveyStation::Chart(Domain::Tile Tile, Application:
 		return Application::ChartResult::NotEnoughCoupons;
 	}
 	return Survey->ChartTile(Tile, Payer);
+}
+
+float AFSSurveyStation::PowerDrawMW(bool bSweeping) const
+{
+	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	return static_cast<float>(Domain::StationDrawMW(Survey ? Survey->Charted() : Domain::ChartedTiles(), bSweeping));
+}
+
+float AFSSurveyStation::PowerDrawMW() const
+{
+	return PowerDrawMW(IsSweeping());
+}
+
+void AFSSurveyStation::UpdatePowerDraw()
+{
+	UFGPowerInfoComponent* Info = GetPowerInfo();
+	if (!Info || !HasAuthority())
+	{
+		return;
+	}
+	// The draw the factory set as it last started or stopped producing, with today's tiles.
+	const float Wanted = IsProducing() ? GetProducingPowerConsumption() : GetIdlePowerConsumption();
+	if (!FMath::IsNearlyEqual(Info->GetTargetConsumption(), Wanted, 0.01f))
+	{
+		Info->SetTargetConsumption(Wanted);
+	}
 }
 
 bool AFSSurveyStation::IsSweeping() const

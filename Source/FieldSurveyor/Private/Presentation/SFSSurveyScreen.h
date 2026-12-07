@@ -51,6 +51,9 @@ public:
 	TSharedPtr<SFSPaymentDialog> Payment() const { return PaymentDialog; }
 
 	int32 CarriedCoupons() const;
+	// What charting the next tile costs, and the most a tile costs.
+	int32 TilePrice() const;
+	int32 MostTilePrice() const;
 	FieldSurveyor::Domain::PowerItemCounts CarriedPowerItems() const;
 
 private:
@@ -64,7 +67,6 @@ private:
 	FSlateColor UplinkColor() const;
 	FText PowerText() const;
 	FSlateColor PowerColor() const;
-	int32 TilePrice() const;
 	void ShowPayment(const TSharedRef<SFSPaymentDialog>& Dialog);
 
 	TAttribute<AFSSurveyStation*> Station;

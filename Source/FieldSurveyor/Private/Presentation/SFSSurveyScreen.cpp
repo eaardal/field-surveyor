@@ -1,5 +1,7 @@
 #include "Presentation/SFSSurveyScreen.h"
 
+#include "Domain/TilePrice.h"
+
 #include "GameFramework/PlayerController.h"
 #include "GameObjects/FSItems.h"
 #include "GameObjects/FSSurveyStation.h"
@@ -346,10 +348,16 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeChartPanel()
 		];
 }
 
+int32 SFSSurveyScreen::MostTilePrice() const
+{
+	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(Station.Get());
+	return Survey ? Survey->MostTilePrice() : UFSModConfiguration::DefaultTilePrice;
+}
+
 int32 SFSSurveyScreen::TilePrice() const
 {
 	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(Station.Get());
-	return Survey ? Survey->TilePrice() : 5;
+	return Survey ? Survey->TilePrice() : Domain::NextTilePrice(State->Charted, MostTilePrice());
 }
 
 Application::SweepResult SFSSurveyScreen::CheckSweep() const
@@ -424,7 +432,7 @@ void SFSSurveyScreen::OpenSweepPayment()
 		.Title(LOCTEXT("PaySweepTitle", "PAY TO SWEEP"))
 		.Description(FText::Format(
 			LOCTEXT("PaySweepWhat", "Sweeps the planet from the Space Elevator for {0}. The arm turns for {1} s and draws "
-			                        "{2} MW from the station's power grid; what it finds lights up on the map, then fades."),
+			                        "{2} MW more from the station's power grid; what it finds lights up on the map, then fades."),
 			ResourceList(Chosen), FText::AsNumber(Domain::Sweep::ArmTurnSeconds), FText::AsNumber(AFSSurveyStation::SweepPowerMW)))
 		.CostHeading(LOCTEXT("PaySweepHeading", "ONE OF, THE FIRST YOU CARRY"))
 		.Lines(Lines)
@@ -520,7 +528,7 @@ FText SFSSurveyScreen::SweepText() const
 	switch (CheckSweep())
 	{
 	case Application::SweepResult::Started:
-		return FText::Format(LOCTEXT("SweepCost", "Costs a Power Slug or Power Shard you carry, and {0} MW for {1} s."),
+		return FText::Format(LOCTEXT("SweepCost", "Costs a Power Slug or Power Shard you carry, and {0} MW more for {1} s."),
 		                     FText::AsNumber(AFSSurveyStation::SweepPowerMW), FText::AsNumber(Domain::Sweep::ArmTurnSeconds));
 	case Application::SweepResult::NothingChosen: return LOCTEXT("SweepNothing", "Tick the resources to sweep for.");
 	case Application::SweepResult::NotScannable: return LOCTEXT("SweepNotScannable", "Something ticked cannot be swept for yet.");
@@ -542,11 +550,12 @@ FText SFSSurveyScreen::ChartText() const
 	switch (*Check)
 	{
 	case Application::ChartResult::Charted:
-		return FText::Format(LOCTEXT("ChartReady", "Costs {0} FICSIT Coupons; charted for everyone in this save."),
-		                     FText::AsNumber(FMath::Max(TilePrice(), 0)));
+		return FText::Format(LOCTEXT("ChartReady", "Costs {0} FICSIT {0}|plural(one=Coupon,other=Coupons); charted for "
+		                                           "everyone in this save. Each tile costs 1 more than the last, up to {1}."),
+		                     FText::AsNumber(FMath::Max(TilePrice(), 0)), FText::AsNumber(MostTilePrice()));
 	case Application::ChartResult::AlreadyCharted: return LOCTEXT("ChartDone", "Already charted.");
 	case Application::ChartResult::NotEnoughCoupons:
-		return FText::Format(LOCTEXT("ChartCoupons", "Costs {0} FICSIT Coupons; you carry {1}."),
+		return FText::Format(LOCTEXT("ChartCoupons", "Costs {0} FICSIT {0}|plural(one=Coupon,other=Coupons); you carry {1}."),
 		                     FText::AsNumber(TilePrice()), FText::AsNumber(CarriedCoupons()));
 	}
 	return FText();
@@ -570,9 +579,11 @@ FText SFSSurveyScreen::PowerText() const
 	{
 		return LOCTEXT("PowerMissing", "NO POWER: connect the station to a power grid");
 	}
+	const FText Draw = FText::AsNumber(Held->PowerDrawMW());
 	return Held->IsSweeping()
-		? FText::Format(LOCTEXT("PowerSweeping", "POWER: {0} MW, sweeping"), FText::AsNumber(AFSSurveyStation::SweepPowerMW))
-		: FText::Format(LOCTEXT("PowerResting", "POWER: {0} MW at rest"), FText::AsNumber(AFSSurveyStation::IdlePowerMW));
+		? FText::Format(LOCTEXT("PowerSweeping", "POWER: {0} MW, sweeping"), Draw)
+		: FText::Format(LOCTEXT("PowerResting", "POWER: {0} MW, keeping {1} charted {1}|plural(one=tile,other=tiles) up "
+		                                        "(5 MW each)"), Draw, FText::AsNumber(State->Charted.Count()));
 }
 
 FSlateColor SFSSurveyScreen::PowerColor() const

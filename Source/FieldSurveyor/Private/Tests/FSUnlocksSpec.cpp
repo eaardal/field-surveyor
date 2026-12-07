@@ -88,7 +88,8 @@ void FFSUnlocksSpec::Define()
 
 		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 		const AFSSurveySubsystem* Survey = World->SpawnActor<AFSSurveySubsystem>();
-		TestEqual(TEXT("the survey's price"), Survey->TilePrice(), 5);
+		TestEqual(TEXT("the survey's most a tile costs"), Survey->MostTilePrice(), 5);
+		TestEqual(TEXT("the first tile's price"), Survey->TilePrice(), 1);
 		World->DestroyWorld(false);
 	});
 }

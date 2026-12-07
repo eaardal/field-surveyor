@@ -40,14 +40,17 @@ void FFSSurveySubsystemSpec::Define()
 		TestTrue(TEXT("found"), AFSSurveySubsystem::Get(World) == Survey);
 	});
 
-	It("charts a tile for the tile price from the station's Coupon slot", [this]()
+	It("charts the first tile for 1 coupon from the payer, the next for 2", [this]()
 	{
 		FFSSpecPurse Credit;
 		Credit.CouponCount = 7;
 		TestTrue(TEXT("charted"), Survey->ChartTile(*Domain::Tile::At(2, 3), Credit) == Application::ChartResult::Charted);
 		TestTrue(TEXT("the tile is charted"), Survey->Charted().IsCharted(*Domain::Tile::At(2, 3)));
-		TestEqual(TEXT("5 coupons taken"), Credit.CouponCount, 2);
+		TestEqual(TEXT("1 coupon taken"), Credit.CouponCount, 6);
 		TestEqual(TEXT("one bit in the saved mask"), Survey->mChartedTiles, static_cast<int64>(1) << 20);
+		TestEqual(TEXT("the next costs 2"), Survey->TilePrice(), 2);
+		(void)Survey->ChartTile(*Domain::Tile::At(0, 5), Credit);
+		TestEqual(TEXT("2 more taken"), Credit.CouponCount, 4);
 	});
 
 	It("keeps charted tiles and pins in the records the save keeps", [this]()
