@@ -8,6 +8,7 @@
 #include "FGPowerConnectionComponent.h"
 #include "GameObjects/FSContentRegistration.h"
 #include "GameObjects/FSItems.h"
+#include "Engine/StaticMesh.h"
 #include "Misc/AutomationTest.h"
 #include "Presentation/FSSurveyStationWidget.h"
 #include "Presentation/SFSSurveyScreen.h"
@@ -48,16 +49,18 @@ void FFSSurveyStationSpec::Define()
 	});
 	AfterEach([this]() { World->DestroyWorld(false); });
 
-	It("is built with a cabinet, a screen, a dish and a power socket", [this]()
+	It("is built from its art: the cabinet with its screen, the dish that turns, and a power socket", [this]()
 	{
-		TArray<UStaticMeshComponent*> Meshes;
-		Station->GetComponents(Meshes);
-		int32 WithMesh = 0;
-		for (const UStaticMeshComponent* Mesh : Meshes)
+		auto PathOf = [](const UStaticMeshComponent* Mesh)
 		{
-			WithMesh += Mesh->GetStaticMesh() ? 1 : 0;
-		}
-		TestEqual(TEXT("three parts with meshes"), WithMesh, 3);
+			return Mesh && Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetPathName() : FString();
+		};
+		TestEqual(TEXT("cabinet"), PathOf(Station->CabinetMesh),
+		          FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyStation.SM_FSSurveyStation")));
+		TestEqual(TEXT("dish"), PathOf(Station->DishMesh), FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyDish.SM_FSSurveyDish")));
+		TestTrue(TEXT("the screen is the cabinet's"), PathOf(Station->ScreenMesh).IsEmpty());
+		TestTrue(TEXT("the dish turns on its pivot"), Station->DishMesh->GetAttachParent() == Station->DishPivot);
+		TestEqual(TEXT("the pivot on the mast"), Station->DishPivot->GetRelativeLocation().Z, 202.0);
 		TestNotNull(TEXT("power socket"), Station->FindComponentByClass<UFGPowerConnectionComponent>());
 		TestTrue(TEXT("clearance"), Station->mClearanceData.Num() == 1 && Station->mClearanceData[0].ClearanceBox.IsValid);
 	});

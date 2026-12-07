@@ -9,24 +9,14 @@
 
 namespace
 {
-	// The mod's own icons once the art is made; the Object Scanner's until then.
+	// The mod's own icons; the Object Scanner's if the art is missing.
 	const TCHAR* const TabletSmallIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_64.IC_FSSurveyTablet_64");
 	const TCHAR* const TabletBigIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256");
 	const TCHAR* const TabletStandInSmallIcon = TEXT("/Game/FactoryGame/Resource/Equipment/GemstoneScanner/UI/ObjectScanner_64.ObjectScanner_64");
 	const TCHAR* const TabletStandInBigIcon = TEXT("/Game/FactoryGame/Resource/Equipment/GemstoneScanner/UI/ObjectScanner_256.ObjectScanner_256");
-	const TCHAR* const TabletBeltMesh = TEXT("/Engine/BasicShapes/Cube.Cube");
-
-	UTexture2D* TabletIcon(const TCHAR* Own, const TCHAR* StandIn)
-	{
-		if (FPackageName::DoesPackageExist(FSoftObjectPath(Own).GetLongPackageName()))
-		{
-			if (UTexture2D* Texture = FSArt::Load<UTexture2D>(Own))
-			{
-				return Texture;
-			}
-		}
-		return FSArt::Load<UTexture2D>(StandIn);
-	}
+	// On a belt or the ground, the tablet's own model; the engine's 1 m cube if the art is missing.
+	const TCHAR* const TabletBeltMesh = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet");
+	const TCHAR* const TabletBeltStandIn = TEXT("/Engine/BasicShapes/Cube.Cube");
 }
 
 UFSSurveyTabletDescriptor::UFSSurveyTabletDescriptor()
@@ -47,9 +37,9 @@ void UFSSurveyTabletDescriptor::ConfigureDefaults()
 {
 	UFSSurveyTabletDescriptor* Defaults = GetMutableDefault<UFSSurveyTabletDescriptor>();
 	Defaults->mCachedStackSize = 1;
-	Defaults->mSmallIcon = TabletIcon(TabletSmallIcon, TabletStandInSmallIcon);
-	Defaults->mPersistentBigIcon = TabletIcon(TabletBigIcon, TabletStandInBigIcon);
-	Defaults->mConveyorMesh = FSArt::Load<UStaticMesh>(TabletBeltMesh);
+	Defaults->mSmallIcon = FSArt::LoadOwnOr<UTexture2D>(TabletSmallIcon, TabletStandInSmallIcon);
+	Defaults->mPersistentBigIcon = FSArt::LoadOwnOr<UTexture2D>(TabletBigIcon, TabletStandInBigIcon);
+	Defaults->mConveyorMesh = FSArt::LoadOwnOr<UStaticMesh>(TabletBeltMesh, TabletBeltStandIn);
 }
 
 #undef LOCTEXT_NAMESPACE

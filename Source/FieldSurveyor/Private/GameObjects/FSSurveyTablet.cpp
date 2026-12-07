@@ -12,10 +12,14 @@
 
 namespace
 {
-	// A stand-in until the art: the engine's 1 m cube, as a 24 x 18 x 5 cm box.
+	// The art (Scripts/Art/blender_build.py), its origin under its feet and its screen at -X; the
+	// middle of its case is TabletCentreZ above that (CASE_MIDDLE_Z).
+	const TCHAR* const TabletArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet");
+	constexpr double TabletCentreZ = 10.1;
+	// A stand-in if the art is missing: the engine's 1 m cube, as a 24 x 18 x 5 cm box.
 	const TCHAR* const TabletStandIn = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const FVector TabletScale(0.05, 0.24, 0.18);
-	// Low and to the right of the view, tipped back towards the eye.
+	// The tablet's middle: low and to the right of the view, tipped back towards the eye.
 	const FVector HeldOffset(42.0, 16.0, -20.0);
 	const FRotator HeldTilt(-25.0, -12.0, 0.0);
 }
@@ -41,13 +45,25 @@ AFSSurveyTablet::AFSSurveyTablet()
 
 	if (!HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
 	{
-		Held->SetStaticMesh(GetDefault<AFSSurveyTablet>()->Held->GetStaticMesh());
+		const UStaticMeshComponent* Defaults = GetDefault<AFSSurveyTablet>()->Held;
+		Held->SetStaticMesh(Defaults->GetStaticMesh());
+		Held->SetRelativeTransform(Defaults->GetRelativeTransform());
 	}
 }
 
 void AFSSurveyTablet::ConfigureDefaults()
 {
-	GetMutableDefault<AFSSurveyTablet>()->Held->SetStaticMesh(FSArt::Load<UStaticMesh>(TabletStandIn));
+	UStaticMeshComponent* Defaults = GetMutableDefault<AFSSurveyTablet>()->Held;
+	if (UStaticMesh* Own = FSArt::LoadOwnOr<UStaticMesh>(TabletArt, nullptr))
+	{
+		// Held by its middle, where the stand-in was.
+		Defaults->SetStaticMesh(Own);
+		Defaults->SetRelativeScale3D(FVector::OneVector);
+		Defaults->SetRelativeLocation(HeldOffset - HeldTilt.RotateVector(FVector(0.0, 0.0, TabletCentreZ)));
+		return;
+	}
+	UE_LOG(LogFieldSurveyor, Warning, TEXT("Field Surveyor: the tablet's art is missing, so it stands in as a box"));
+	Defaults->SetStaticMesh(FSArt::Load<UStaticMesh>(TabletStandIn));
 }
 
 void AFSSurveyTablet::WasEquipped_Implementation()

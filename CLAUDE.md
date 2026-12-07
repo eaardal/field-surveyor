@@ -34,6 +34,14 @@ link between the mods is that session's work: write it a spec instead.
   their `UFSSurveyRemote`, which `UFSGameInstanceModule` registers.
   `UFSGameWorldModule` is its root game world module (`bRootModule = true`), which SML finds and
   which holds the mod's subsystems.
+  `GameObjects/`: the Survey Station and Survey Tablet, their items, recipes and unlocks
+  (`FSContentRegistration`). `Presentation/`: the Slate screens (the Survey Map, the station's
+  screen, the tablet's). `Infrastructure/FSFieldArchitectLink`: the link with Field Architect,
+  through reflection and versioned JSON. `Docs/FieldArchitectLink.md` is the contract, and Field
+  Architect's side of it is that session's.
+- `Scripts/Art/` draws and models the art (Pillow, Blender) and imports it headless into
+  `Content/Art` (`/FieldSurveyor/Art`): `distrobox enter sfmod -- Scripts/build-art.sh [--previews]`.
+  Renders and previews land in `Saved/Art`. The code falls back to stand-ins when an asset is missing.
 - This mod's starter project: `~/dev/git/satisfactorymodding/SML-Surveyor`, a
   copy of Field Architect's (`.../SatisfactoryModLoader`) made by `Scripts/setup-starter-project.sh`.
   Keep its path short. The Win64 build runs MSVC under wine, which fails (LNK1104) on paths over

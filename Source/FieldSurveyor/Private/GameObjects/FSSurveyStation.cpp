@@ -21,17 +21,25 @@ using namespace FieldSurveyor;
 
 namespace
 {
-	// Stand-ins from the engine's basic shapes (1 m cube, 1 m cylinder) until the art is made.
+	// The art (Scripts/Art/blender_build.py): the cabinet, and the dish, which turns on its own.
+	const TCHAR* const CabinetArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyStation.SM_FSSurveyStation");
+	const TCHAR* const DishArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyDish.SM_FSSurveyDish");
+	// Stand-ins from the engine's basic shapes (1 m cube, 1 m cylinder) if the art is missing.
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylinderPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 
 	// The cabinet, in cm: its screen faces -X, where the player stands; the power socket is at the
-	// back. Shapes are centred on their origin.
-	const FVector CabinetSize(80.0, 100.0, 180.0);
-	constexpr double ScreenHeight = 125.0;
+	// back. These mirror the art's numbers (blender_build.py's "C++" marks).
+	const FVector CabinetSize(80.0, 100.0, 190.0);
+	constexpr double ScreenHeight = 139.0;
 	constexpr double ScreenDiameter = 55.0;
-	constexpr double DishDiameter = 80.0;
-	const FVector PowerSocket(42.0, 0.0, 60.0);
+	constexpr double DishDiameter = 64.0;
+	// The dish's turntable, on the mast on top (DISH_PIVOT).
+	const FVector DishPivotAt(0.0, 0.0, 202.0);
+	// Where power wires attach, the socket's tip (POWER_SOCKET).
+	const FVector PowerSocket(43.0, 0.0, 60.0);
+	// The control panel juts out to -55 at the front; the dish reaches 55 above its pivot.
+	const FBox ClearanceBox(FVector(-55.0, -51.0, 0.0), FVector(44.0, 51.0, 257.0));
 
 	constexpr float DishTurnsPerSecond = 1.f / static_cast<float>(Domain::Sweep::ArmTurnSeconds);
 	constexpr float DishFramesPerSecond = 30.f;
@@ -55,7 +63,7 @@ AFSSurveyStation::AFSSurveyStation()
 	DishPivot = CreateDefaultSubobject<USceneComponent>(TEXT("DishPivot"));
 	DishPivot->SetupAttachment(Root);
 	DishPivot->SetMobility(EComponentMobility::Movable);
-	DishPivot->SetRelativeLocation(FVector(0.0, 0.0, CabinetSize.Z));
+	DishPivot->SetRelativeLocation(DishPivotAt);
 
 	DishMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DishMesh"));
 	DishMesh->SetupAttachment(DishPivot);
@@ -95,6 +103,24 @@ AFSSurveyStation::AFSSurveyStation()
 void AFSSurveyStation::ConfigureDefaults()
 {
 	AFSSurveyStation* Defaults = GetMutableDefault<AFSSurveyStation>();
+	FFGClearanceData Clearance;
+	Clearance.ClearanceBox = ClearanceBox;
+	Defaults->mClearanceData = {Clearance};
+
+	UStaticMesh* Cabinet = FSArt::LoadOwnOr<UStaticMesh>(CabinetArt, nullptr);
+	UStaticMesh* Dish = FSArt::LoadOwnOr<UStaticMesh>(DishArt, nullptr);
+	if (Cabinet && Dish)
+	{
+		// The cabinet's model holds its screen; the dish's pivot is its origin.
+		Defaults->CabinetMesh->SetStaticMesh(Cabinet);
+		Defaults->CabinetMesh->SetRelativeTransform(FTransform::Identity);
+		Defaults->ScreenMesh->SetStaticMesh(nullptr);
+		Defaults->DishMesh->SetStaticMesh(Dish);
+		Defaults->DishMesh->SetRelativeTransform(FTransform::Identity);
+		return;
+	}
+
+	UE_LOG(LogFieldSurveyor, Warning, TEXT("Field Surveyor: the station's art is missing, so it stands in as basic shapes"));
 	UStaticMesh* Cube = FSArt::Load<UStaticMesh>(CubePath);
 	UStaticMesh* Cylinder = FSArt::Load<UStaticMesh>(CylinderPath);
 	if (!Cube || !Cylinder)
@@ -112,15 +138,11 @@ void AFSSurveyStation::ConfigureDefaults()
 	Defaults->ScreenMesh->SetRelativeRotation(FRotator(90.0, 0.0, 0.0));
 	Defaults->ScreenMesh->SetRelativeScale3D(FVector(ScreenDiameter / 100.0, ScreenDiameter / 100.0, 0.04));
 
+	// Tipped back on the pivot, which stands above the cube.
 	Defaults->DishMesh->SetStaticMesh(Cylinder);
-	Defaults->DishMesh->SetRelativeLocation(FVector(0.0, 0.0, 30.0));
+	Defaults->DishMesh->SetRelativeLocation(FVector(0.0, 0.0, 20.0));
 	Defaults->DishMesh->SetRelativeRotation(FRotator(30.0, 0.0, 0.0));
 	Defaults->DishMesh->SetRelativeScale3D(FVector(DishDiameter / 100.0, DishDiameter / 100.0, 0.06));
-
-	FFGClearanceData Clearance;
-	Clearance.ClearanceBox = FBox(FVector(-CabinetSize.X / 2.0 - 5.0, -CabinetSize.Y / 2.0, 0.0),
-	                              FVector(CabinetSize.X / 2.0, CabinetSize.Y / 2.0, CabinetSize.Z + 60.0));
-	Defaults->mClearanceData = {Clearance};
 }
 
 void AFSSurveyStation::BeginPlay()

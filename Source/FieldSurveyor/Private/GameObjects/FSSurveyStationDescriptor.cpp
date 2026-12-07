@@ -8,7 +8,7 @@
 
 namespace
 {
-	// The mod's own icons once the art is made; the Radar Tower's until then.
+	// The mod's own icons; the Radar Tower's if the art is missing.
 	const TCHAR* const OwnSmallIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyStation_256.IC_FSSurveyStation_256");
 	const TCHAR* const OwnBigIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyStation_512.IC_FSSurveyStation_512");
 	const TCHAR* const StandInSmallIcon = TEXT("/Game/FactoryGame/Buildable/Factory/RadarTower/UI/RadarTower_256.RadarTower_256");
@@ -18,18 +18,6 @@ namespace
 		TEXT("/Game/FactoryGame/Interface/UI/InGame/BuildMenu/BuildCategories/BC_TradingPost.BC_TradingPost_C");
 	const TCHAR* const SubCategory =
 		TEXT("/Game/FactoryGame/Interface/UI/InGame/BuildMenu/BuildCategories/Sub_Special/SC_Progression.SC_Progression_C");
-
-	UTexture2D* OwnIconOrStandIn(const TCHAR* Own, const TCHAR* StandIn)
-	{
-		if (FPackageName::DoesPackageExist(FSoftObjectPath(Own).GetLongPackageName()))
-		{
-			if (UTexture2D* Texture = FSArt::Load<UTexture2D>(Own))
-			{
-				return Texture;
-			}
-		}
-		return FSArt::Load<UTexture2D>(StandIn);
-	}
 }
 
 UFSSurveyStationDescriptor::UFSSurveyStationDescriptor()
@@ -45,8 +33,8 @@ UFSSurveyStationDescriptor::UFSSurveyStationDescriptor()
 void UFSSurveyStationDescriptor::ConfigureDefaults()
 {
 	UFSSurveyStationDescriptor* Defaults = GetMutableDefault<UFSSurveyStationDescriptor>();
-	Defaults->mSmallIcon = OwnIconOrStandIn(OwnSmallIcon, StandInSmallIcon);
-	Defaults->mPersistentBigIcon = OwnIconOrStandIn(OwnBigIcon, StandInBigIcon);
+	Defaults->mSmallIcon = FSArt::LoadOwnOr<UTexture2D>(OwnSmallIcon, StandInSmallIcon);
+	Defaults->mPersistentBigIcon = FSArt::LoadOwnOr<UTexture2D>(OwnBigIcon, StandInBigIcon);
 	if (UClass* Loaded = LoadClass<UFGCategory>(nullptr, Category))
 	{
 		Defaults->mCategory = Loaded;

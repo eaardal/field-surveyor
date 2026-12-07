@@ -4,6 +4,8 @@
 
 #include "Buildables/FGBuildableSpaceElevator.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "FGSchematic.h"
 #include "GameObjects/FSContentRegistration.h"
@@ -42,6 +44,21 @@ void FFSSurveyTabletSpec::Define()
 		TestTrue(TEXT("primary fire"),
 		         (Tablet->mDefaultEquipmentActions & static_cast<uint8>(EDefaultEquipmentAction::PrimaryFire)) != 0);
 		TestTrue(TEXT("a mesh to hold"), Tablet->Held->GetStaticMesh() != nullptr);
+	});
+
+	It("looks like itself: its own model in the hand and on belts, and its own icons", [this]()
+	{
+		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
+		const UFSSurveyTabletDescriptor* Item = GetDefault<UFSSurveyTabletDescriptor>();
+		const UStaticMesh* Held = Tablet->Held->GetStaticMesh();
+		TestEqual(TEXT("held"), Held ? Held->GetPathName() : FString(),
+		          FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet")));
+		TestTrue(TEXT("unscaled"), Tablet->Held->GetRelativeScale3D().Equals(FVector::OneVector));
+		TestTrue(TEXT("on belts"), Item->mConveyorMesh == Held);
+		TestEqual(TEXT("small icon"), Item->mSmallIcon ? Item->mSmallIcon->GetPathName() : FString(),
+		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_64.IC_FSSurveyTablet_64")));
+		TestEqual(TEXT("big icon"), Item->mPersistentBigIcon ? Item->mPersistentBigIcon->GetPathName() : FString(),
+		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256")));
 	});
 
 	It("is one item per stack", [this]()
