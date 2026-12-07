@@ -4,8 +4,11 @@
 
 TEXTURE_DIR holds the atlas from make_textures.py. Writes into OUT_DIR:
 
-- SM_FSSurveyStation.fbx: the cabinet, without its dish, which turns (AFSSurveyStation's DishPivot)
+- SM_FSSurveyStation.fbx: the cabinet, without its dish, which turns (AFSSurveyStation's DishPivot),
+  nor its lamps, which the game lights
 - SM_FSSurveyDish.fbx: the dish on its turntable, its pivot at the origin
+- SM_FSSurveyLamp.fbx: a lamp's lens, its origin at its foot: one for each tile on the station's
+  board, and the status beacon on its roof
 - SM_FSSurveyTablet.fbx: the tablet, its origin under the middle of its feet
 - IC_FSSurveyStation.png, IC_FSSurveyTablet.png: 1024 px icon renders (fit_icons.py sizes them)
 - with --previews, Preview_*.png views for checking the look
@@ -41,9 +44,10 @@ PRIMARY = (250 / 255, 149 / 255, 73 / 255)
 SECONDARY = (95 / 255, 102 / 255, 140 / 255)
 PAINT_GREY = 180  # the albedo under paint (fs_wear.PAINT_ALBEDO)
 
-# Material slots, as unreal_import.py names their instances.
-ATLAS, GLOW, LAMP = 0, 1, 2
-SLOTS = (("MI_FSAtlas", None), ("MI_FSAtlasGlow", A.PHOSPHOR), ("MI_FSAtlasLamp", A.AMBER))
+# Material slots, as unreal_import.py names their instances. A lamp's lens is on LAMP_OFF, which the
+# game swaps for a glowing one to light it.
+ATLAS, GLOW, LAMP, LAMP_OFF = 0, 1, 2, 3
+SLOTS = (("MI_FSAtlas", None), ("MI_FSAtlasGlow", A.PHOSPHOR), ("MI_FSAtlasLamp", A.AMBER), ("MI_FSLampOff", None))
 
 # ---------------------------------------------------------------- scene
 
@@ -422,9 +426,14 @@ def count_inside_out(bm):
     return count
 
 
-def assemble(name, parts, collision=()):
+def assemble(name, parts, collision=(), scale=1.0):
     """Joins parts into one mesh object, smooth-shaded by angle, with UCX_ boxes beside it.
-    collision is (lowest corner, highest corner) pairs."""
+    collision is (lowest corner, highest corner) pairs. The whole is scaled evenly at the end, so
+    round parts stay round."""
+    if scale != 1.0:
+        for part in parts:
+            part.transform(Matrix.Scale(scale, 4))
+        collision = [(Vector(lo) * scale, Vector(hi) * scale) for lo, hi in collision]
     bm = bmesh.new()
     for part in parts:
         mesh = bpy.data.meshes.new("tmp")
@@ -470,10 +479,12 @@ def assemble(name, parts, collision=()):
 
 # ---------------------------------------------------------------- the Survey Station
 
-# An upright cabinet the size of an arcade machine, 1 m wide and 80 cm deep (C++: CabinetSize),
-# its user at -X. The side panels carry the arcade profile: the control panel juts out at waist
-# height, the round screen above it leans back under a hood.
-HALF_W = 50.0
+# An upright cabinet like an arcade machine, its user at -X. The side panels carry the arcade
+# profile: the control board juts out at waist height, the round screen above it leans back under
+# a hood. The numbers below are design units: the model is built at them, then scaled evenly by
+# SCALE, 1.5, so it stands 2.85 m tall, 2 m wide and 1.2 m deep (C++: ArtScale, CabinetSize).
+SCALE = 1.5
+HALF_W = 100.0 / SCALE         # 2 m wide in the end
 PANEL = 2.5                    # side panel thickness
 INNER = HALF_W - PANEL         # the body between the panels
 FRONT, BACK = -40.0, 40.0
@@ -483,21 +494,34 @@ HOOD_X, HOOD_BOTTOM = -46.0, 172.0
 SCREEN_TOP = Vector((-27.0, 0.0, 167.0))
 SCREEN_BOTTOM = Vector((-33.0, 0.0, 108.0))
 PANEL_X, PANEL_FRONT_TOP, PANEL_FRONT_BOTTOM = -54.0, 98.0, 92.0
-PANEL_UNDER = 86.0             # where the control panel's underside meets the front
+PANEL_UNDER = 86.0             # where the control board's underside meets the front
 KICK = 8.0                     # the recessed plinth's height
 
 SIDE_PROFILE = [(FRONT, 0.0), (BACK, 0.0), (BACK, TOP), (HOOD_X, TOP), (HOOD_X, HOOD_BOTTOM),
                 (SCREEN_TOP.x, SCREEN_TOP.z), (SCREEN_BOTTOM.x, SCREEN_BOTTOM.z), (PANEL_X, PANEL_FRONT_TOP),
                 (PANEL_X, PANEL_FRONT_BOTTOM), (FRONT, PANEL_UNDER)]
 
-# The round CRT: 55 cm across (C++: ScreenDiameter), centred on the leaning screen face.
+# The round CRT, centred on the leaning screen face (C++: ScreenDiameter, ScreenHeight).
 SCREEN_RADIUS = 27.5
 SCREEN_CENTRE_Z = 139.0
 
-# The dish's turntable sits on a short mast on top (C++: DishPivot).
+# The dish's turntable sits on a short mast on top (C++: DishPivotAt).
 DISH_PIVOT = Vector((0.0, 0.0, 202.0))
-# The power socket on the back, where wires attach (C++: PowerSocket).
-POWER_SOCKET = Vector((43.0, 0.0, 60.0))
+# The power connector on the back: wires attach at its tip (C++: PowerSocket).
+POWER_SOCKET = Vector((BACK + 7.6, 0.0, 60.0))
+
+# The board's 6 x 6 tile lamps, one a tile of the Survey Map, lit when it is charted: column A (the
+# west) at the user's left, row 1 (the north) up the slope by the screen. Each sits GRID_RISE above
+# the board's slope line, GRID_PITCH from the next (C++: GridPitch, GridRise, TileLampTransform).
+GRID_PITCH = 3.2
+GRID_RISE = 2.3
+# The status beacon on the roof's front corner, at the user's left: the lamp stretched by
+# BEACON_SCALE into a tall dome (C++: StatusLampAt, StatusLampScale).
+BEACON_SCALE = Vector((4.5, 4.5, 8.0))
+BEACON_AT = Vector((HOOD_X + 9.0, 54.0, TOP + CAP + 3.0))
+# The lamp's lens: LAMP_RADIUS across its foot, LAMP_HEIGHT tall.
+LAMP_RADIUS = 1.2
+LAMP_HEIGHT = 1.0
 
 
 def screen_facing():
@@ -527,7 +551,7 @@ def cabinet_body():
     parts.append(block((FRONT + 5, -INNER, 0), (BACK - 3, INNER, KICK), "dark_steel", 0.5))
     parts.append(block((FRONT + 1, -INNER, KICK), (BACK - 0.5, INNER, PANEL_UNDER), "painted_secondary", 0.8))
     parts.append(block((SCREEN_TOP.x, -INNER, PANEL_UNDER - 1), (BACK - 0.5, INNER, TOP - 0.5), "painted_secondary", 0.8))
-    # The control panel, sloping down towards the user, and its steel top plate.
+    # The control board, sloping down towards the user, and its steel top plate.
     parts.append(side_prism([(FRONT + 1, PANEL_UNDER), (PANEL_X + 0.8, PANEL_FRONT_BOTTOM),
                              (PANEL_X + 0.8, PANEL_FRONT_TOP), (SCREEN_BOTTOM.x + 1, SCREEN_BOTTOM.z),
                              (SCREEN_BOTTOM.x + 1, PANEL_UNDER - 1)], -INNER, INNER, "painted_secondary", 0.6))
@@ -541,16 +565,25 @@ def cabinet_body():
 
 
 def slope():
-    """The control panel's top: from the screen's foot down to its front edge, and its normal."""
+    """The control board's top: from the screen's foot down to its front edge (C++: SlopeTop,
+    SlopeFront), and its normal."""
     p0 = Vector((SCREEN_BOTTOM.x + 1, 0, SCREEN_BOTTOM.z))
     p1 = Vector((PANEL_X + 0.8, 0, PANEL_FRONT_TOP))
     d = (p1 - p0).normalized()
     return p0, p1, Vector((d.z, 0, -d.x)) if d.z < 0 else Vector((-d.z, 0, d.x))
 
 
+def tile_lamp_at(column, row):
+    """Where the lamp for a tile stands on the board, and which way it faces."""
+    p0, p1, n = slope()
+    d = (p1 - p0).normalized()
+    centre = p0.lerp(p1, 0.5)
+    return centre + d * (row - 2.5) * GRID_PITCH + Vector((0, -1, 0)) * (column - 2.5) * GRID_PITCH + n * GRID_RISE, n
+
+
 def screen_parts():
     """The bezel the screen sits in, the CRT's chrome ring and its domed glass, which shows the
-    radar scope on the green glow slot."""
+    radar scope on the green glow slot; a speaker grille at its left and two gauges at its right."""
     facing = screen_facing()
     parts = [bar(SCREEN_BOTTOM + facing * -0.6, SCREEN_TOP + facing * -0.6, 2 * INNER, 2.0, "dark_steel",
                  up=facing, bevel=0.4)]
@@ -572,39 +605,95 @@ def screen_parts():
     for a in (45, 135, 225, 315):
         local = Vector(((r + 8) * math.cos(math.radians(a)), (r + 8) * math.sin(math.radians(a)), 0.0))
         parts.append(bolt(frame @ local, facing))
+    # The speaker grille, at the user's left of the screen.
+    grille = on_screen_face(SCREEN_CENTRE_Z) + Vector((0, 50.0, 0)) + facing * 0.4
+    gframe = facing_frame(grille, facing)
+    parts.append(box((22.0, 38.0, 1.2), (0, 0, 0), "dark_steel", 0.4).transform(gframe))
+    for k in range(9):
+        y = -15.0 + k * 3.75
+        parts.append(box((18.0, 1.3, 0.9), (0, y, 0.9), "steel", 0.2).transform(gframe))
+    for sx, sy in ((-9.5, -17), (9.5, -17), (-9.5, 17), (9.5, 17)):
+        parts.append(bolt(gframe @ Vector((sx, sy, 0.6)), facing, 1.2))
+    # Two gauges at its right: a chrome bezel, a dark face and a red needle.
+    for z, turn in ((SCREEN_CENTRE_Z + 11.0, 0.5), (SCREEN_CENTRE_Z - 11.0, -0.8)):
+        gauge = on_screen_face(z) + Vector((0, -50.0, 0)) + facing * 0.4
+        g = facing_frame(gauge, facing)
+        parts.append(lathe([(0.0, 0.6), (7.0, 0.6), (7.6, 1.6), (8.6, 1.6), (9.2, 0.0), (0.0, 0.0)], "chrome", 32)
+                     .transform(g))
+        parts.append(cylinder(g @ Vector((0, 0, 0.5)), g @ Vector((0, 0, 0.7)), 6.9, "glass_off", 32))
+        needle = g @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Translation((0, 2.4, 0.9))
+        parts.append(box((0.5, 5.0, 0.2), (0, 0, 0), "red", 0.0).transform(needle))
+        parts.append(cylinder(g @ Vector((0, 0, 0.7)), g @ Vector((0, 0, 1.2)), 0.8, "chrome", 12))
+    return parts
+
+
+def push_button(at, n, cap, size=1.6):
+    """A square push button in a steel collar."""
+    frame = facing_frame(at, n)
+    return [box((size * 2 + 1.2, size * 2 + 1.2, 0.8), (0, 0, 0.4), "steel", 0.3).transform(frame),
+            box((size * 2, size * 2, 1.4), (0, 0, 1.3), cap, 0.4).transform(frame)]
+
+
+def throw_lever(at, n, d, throw, ball):
+    """A big lever in a slotted housing: its shaft leans `throw` radians down the slope."""
+    parts = [bar(at - d * 4.5 + n * 0.6, at + d * 4.5 + n * 0.6, 4.0, 1.2, "dark_steel", up=n, bevel=0.3),
+             bar(at - d * 3.5 + n * 1.25, at + d * 3.5 + n * 1.25, 1.2, 0.1, "slot", up=n, bevel=0.0)]
+    pivot = at + n * 1.2
+    shaft = (n * math.cos(throw) + d * math.sin(throw)).normalized()
+    tip = pivot + shaft * 9.0
+    parts.append(cylinder(pivot, tip, 0.5, "chrome", 10))
+    parts.append(globe(tip, 1.5, ball, segments=14))
     return parts
 
 
 def control_parts():
-    """Chunky knobs along the control panel's slope, a sweep button with its amber lamp, and two
-    toggles."""
+    """The control board: the 6 x 6 tile lamps in the middle (their sockets here, their lenses the
+    game's lamps), chunky knobs, push buttons and toggles at the user's left, the sweep button with
+    its amber lamp and four levers at their right."""
     p0, p1, n = slope()
+    d = (p1 - p0).normalized()
     on = lambda t, y: p0.lerp(p1, t) + Vector((0, y, 0)) + n * 1.1  # noqa: E731
     parts = []
-    for y, turn in ((30.0, 0.6), (18.0, -0.9), (6.0, 2.1)):
+    # The tile lamps' plate, raised on the board, and a steel collar round each lamp.
+    centre = p0.lerp(p1, 0.5)
+    half = 3.0 * GRID_PITCH + 0.9
+    parts.append(bar(centre - d * half + n * 1.5, centre + d * half + n * 1.5, 2 * half, 0.8, "dark_steel", up=n,
+                     bevel=0.3))
+    for row in range(6):
+        for column in range(6):
+            at, _ = tile_lamp_at(column, row)
+            base = at - n * (GRID_RISE - 1.9)
+            parts.append(cylinder(base, base + n * 0.7, LAMP_RADIUS + 0.35, "steel", 16))
+    # At the user's left: a column of push buttons, three knobs, two toggles.
+    for t, cap in ((0.28, "red"), (0.5, "bakelite"), (0.72, "chrome")):
+        parts += push_button(on(t, 17.0), n, cap)
+    for y, turn in ((28.0, 0.6), (40.0, -0.9), (52.0, 2.1)):
         parts += knob(on(0.5, y), n, 3.4, 4.2, turn)
-    # The sweep button: an amber dome in a steel collar.
-    button = on(0.5, -22.0)
-    parts.append(cylinder(button, button + n * 1.4, 5.2, "steel", 24))
-    parts.append(lathe([(0.0, 3.2), (2.4, 3.0), (3.6, 2.2), (4.2, 0.0), (0.0, 0.0)], segments=24,
-                       paint=lambda face: ("lamp_amber", LAMP, None)).transform(facing_frame(button + n * 1.4, n)))
-    for y in (-36.0, -42.0):
-        base = on(0.45, y)
+    for t in (0.32, 0.68):
+        base = on(t, 60.0)
         parts.append(cylinder(base, base + n * 1.0, 1.4, "steel", 12))
         lever = base + n * 1.0
         parts.append(cylinder(lever, lever + (n + Vector((-0.5, 0, 0))).normalized() * 3.6, 0.45, "chrome", 8,
                               radius2=0.35))
+    # At their right: the sweep button, an amber dome in a steel collar, then four levers.
+    button = on(0.5, -20.0)
+    parts.append(cylinder(button, button + n * 1.4, 5.2, "steel", 24))
+    parts.append(lathe([(0.0, 3.2), (2.4, 3.0), (3.6, 2.2), (4.2, 0.0), (0.0, 0.0)], segments=24,
+                       paint=lambda face: ("lamp_amber", LAMP, None)).transform(facing_frame(button + n * 1.4, n)))
+    for y, throw, ball in ((-31.0, -0.45, "red"), (-39.0, 0.2, "bakelite"), (-47.0, -0.45, "bakelite"),
+                           (-55.0, 0.5, "red")):
+        parts += throw_lever(on(0.5, y), n, d, throw, ball)
     return parts
 
 
 def front_parts():
-    """The front panel under the control panel: the Coupon slot and the Power slot side by side,
-    the Print tray above them, each with its label, and a vent grille low down."""
+    """The front under the control board: the Coupon slot and the Power slot at either side, the
+    Print tray in the middle, each with its label, and a vent grille low down."""
     face = FRONT + 1
     out = Vector((-1, 0, 0))
     parts = []
     # The Coupon slot (the user's left) and the Power slot (their right), each on a steel door.
-    for y, label, lamp in ((22.0, 0, "lamp_amber"), (-22.0, 1, "lamp_green")):
+    for y, label, lamp in ((34.0, 0, "lamp_amber"), (-34.0, 1, "lamp_green")):
         parts.append(block((face - 1.5, y - 11, 36), (face + 0.2, y + 11, 66), "dark_steel", 0.6))
         for dy in (-9, 9):
             for z in (38.5, 63.5):
@@ -628,46 +717,120 @@ def front_parts():
     parts.append(block((face - 1.2, -26, 71), (face + 0.2, 26, 80), "dark_steel", 0.5))
     parts.append(block((face - 1.6, -22, 75.0), (face - 1.1, 22, 76.4), "slot", 0.0))
     parts.append(block((face - 6.0, -24, 71.5), (face - 1.0, 24, 73.0), "steel", 0.4))
-    lx, ly, lw, lh = A.label_rect(2)
+    lx, ly, lw, lh = A.label_rect(A.LABELS.index("PRINT"))
     parts.append(decal((face - 1.2, 0, 78.4), out, 13.0, 1.6, (lx, ly, lw, lh)))
     # The vent grille.
     for k in range(6):
         z = 14.0 + k * 3.0
-        parts.append(bar((face, -30, z), (face, 30, z), 1.2, 1.6, "dark_steel", up=out, bevel=0.3))
+        parts.append(bar((face, -52, z), (face, 52, z), 1.2, 1.6, "dark_steel", up=out, bevel=0.3))
     return parts
 
 
 def back_parts():
-    """The power socket, a vented access panel and the maker's plate on the side."""
+    """The power connector with its yellow ring, a vented access panel and the maker's plate on the
+    side."""
     out = Vector((1, 0, 0))
-    parts = [block((BACK - 0.5, -9, POWER_SOCKET.z - 9), (BACK + 1.2, 9, POWER_SOCKET.z + 9), "dark_steel", 0.5)]
-    parts.append(cylinder((BACK + 1.2, 0, POWER_SOCKET.z), POWER_SOCKET, 4.0, "steel", 16))
-    parts.append(cylinder(POWER_SOCKET, POWER_SOCKET + out * 0.4, 2.4, "brass", 16))
-    for dy, dz in ((-7, -7), (7, -7), (-7, 7), (7, 7)):
-        parts.append(bolt((BACK + 1.2, dy, POWER_SOCKET.z + dz), out, 1.2))
-    parts.append(block((BACK - 0.5, -30, 120), (BACK + 0.8, 30, 176), "painted_secondary", 0.5))
-    for k in range(7):
-        z = 130.0 + k * 5.5
-        parts.append(bar((BACK + 0.8, -24, z), (BACK + 0.8, 24, z), 2.6, 1.2, "dark_steel", up=out, bevel=0.3))
-    for dy, dz in ((-27, 123), (27, 123), (-27, 173), (27, 173)):
-        parts.append(bolt((BACK + 0.8, dy, dz), out, 1.2))
+    socket_z = POWER_SOCKET.z
+    parts = [block((BACK - 0.5, -13, socket_z - 13), (BACK + 3.0, 13, socket_z + 13), "dark_steel", 0.6)]
+    parts.append(cylinder((BACK + 3.0, 0, socket_z), (BACK + 3.8, 0, socket_z), 8.0, "power_yellow", 32))
+    parts.append(cylinder((BACK + 3.0, 0, socket_z), (POWER_SOCKET.x - 0.6, 0, socket_z), 4.6, "steel", 24))
+    parts.append(cylinder((POWER_SOCKET.x - 0.6, 0, socket_z), POWER_SOCKET, 2.8, "brass", 16))
+    for dy, dz in ((-10.5, -10.5), (10.5, -10.5), (-10.5, 10.5), (10.5, 10.5)):
+        parts.append(bolt((BACK + 3.0, dy, socket_z + dz), out, 1.4))
+    for y in (-45.0, 45.0):
+        parts.append(block((BACK - 0.5, y - 14, 120), (BACK + 0.8, y + 14, 176), "painted_secondary", 0.5))
+        for k in range(7):
+            z = 130.0 + k * 5.5
+            parts.append(bar((BACK + 0.8, y - 10, z), (BACK + 0.8, y + 10, z), 2.6, 1.2, "dark_steel", up=out,
+                             bevel=0.3))
+        for dy, dz in ((-12, 123), (12, 123), (-12, 173), (12, 173)):
+            parts.append(bolt((BACK + 0.8, y + dy, dz), out, 1.2))
     # The maker's plate, on the panel at the user's right.
     parts.append(decal((14.0, -HALF_W, 34.0), (0, -1, 0), 22.0, 11.0, A.SURFACES["plate"], back="steel"))
     return parts
 
 
-def mast_parts():
+def whip_antenna(base):
+    """A whip antenna on a sprung foot, a red ball on its tip."""
+    base = Vector(base)
+    up = Vector((0, 0, 1))
+    return [cylinder(base, base + up * 3.0, 2.2, "dark_steel", 16),
+            cylinder(base + up * 3.0, base + up * 7.0, 1.2, "steel", 12),
+            cylinder(base + up * 7.0, base + up * 62.0, 0.5, "chrome", 8, radius2=0.2),
+            globe(base + up * 62.0, 0.8, "red", segments=10)]
+
+
+def top_parts():
+    """The dish's mast, two whip antennas at the back corners, a yagi on its own mast, and the
+    status beacon's socket at the front corner."""
     base = TOP + CAP
-    return [cylinder((DISH_PIVOT.x, 0, base), (DISH_PIVOT.x, 0, base + 1.6), 11.0, "dark_steel", 24),
-            cylinder((DISH_PIVOT.x, 0, base), DISH_PIVOT, 5.5, "steel", 20)]
+    parts = [cylinder((DISH_PIVOT.x, 0, base), (DISH_PIVOT.x, 0, base + 1.6), 11.0, "dark_steel", 24),
+             cylinder((DISH_PIVOT.x, 0, base), DISH_PIVOT, 5.5, "steel", 20)]
+    for y in (56.0, -56.0):
+        parts += whip_antenna((BACK - 6.0, y, base))
+    # The yagi: out of the dish's reach as it turns.
+    mast = Vector((22.0, -50.0, base))
+    boom_z = base + 18.0
+    parts.append(cylinder(mast, mast + Vector((0, 0, 1.6)), 3.0, "dark_steel", 16))
+    parts.append(cylinder(mast, (mast.x, mast.y, boom_z), 1.1, "steel", 12))
+    parts.append(cylinder((10.0, mast.y, boom_z), (34.0, mast.y, boom_z), 0.6, "steel", 10))
+    for x, half in ((12.0, 9.0), (18.0, 8.0), (24.0, 7.0), (30.0, 6.0), (34.0, 5.0)):
+        parts.append(cylinder((x, mast.y - half, boom_z), (x, mast.y + half, boom_z), 0.35, "chrome", 8))
+    # The beacon's socket, and a wire cage round its lamp, which the game sets on the socket.
+    foot = BEACON_AT - Vector((0, 0, 3.0))
+    r = LAMP_RADIUS * BEACON_SCALE.x
+    tall = LAMP_HEIGHT * BEACON_SCALE.z
+    parts.append(cylinder(foot, foot + Vector((0, 0, 2.0)), r + 2.5, "dark_steel", 24))
+    parts.append(cylinder(foot + Vector((0, 0, 2.0)), BEACON_AT + Vector((0, 0, 0.3)), r + 0.6, "steel", 24))
+    for a in range(0, 360, 60):
+        out = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+        parts.append(cylinder(BEACON_AT + out * (r + 0.5), BEACON_AT + out * (r + 0.5) + Vector((0, 0, tall * 0.8)),
+                              0.3, "steel", 6))
+        parts.append(cylinder(BEACON_AT + out * (r + 0.5) + Vector((0, 0, tall * 0.8)),
+                              BEACON_AT + Vector((0, 0, tall + 0.6)), 0.3, "steel", 6))
+    parts += wire_ring(BEACON_AT + Vector((0, 0, tall * 0.45)), r + 0.5, 0.3)
+    return parts
+
+
+def wire_ring(centre, radius, thickness, segments=24):
+    """A thin level wire ring round a centre, as short cylinders."""
+    centre = Vector(centre)
+    at = [centre + Vector((radius * math.cos(2 * math.pi * k / segments), radius * math.sin(2 * math.pi * k / segments), 0))
+          for k in range(segments)]
+    return [cylinder(a, b, thickness, "steel", 6) for a, b in zip(at, at[1:] + at[:1])]
 
 
 def survey_station():
-    parts = cabinet_body() + screen_parts() + control_parts() + front_parts() + back_parts() + mast_parts()
-    collision = (((FRONT, -HALF_W, 0), (BACK + 1.2, HALF_W, TOP + CAP)),
+    parts = cabinet_body() + screen_parts() + control_parts() + front_parts() + back_parts() + top_parts()
+    collision = (((FRONT, -HALF_W, 0), (POWER_SOCKET.x, HALF_W, TOP + CAP)),
                  ((PANEL_X, -HALF_W, PANEL_UNDER), (FRONT, HALF_W, SCREEN_BOTTOM.z)),
                  ((HOOD_X, -HALF_W, HOOD_BOTTOM), (FRONT, HALF_W, TOP + CAP)))
-    return assemble("SM_FSSurveyStation", parts, collision)
+    return assemble("SM_FSSurveyStation", parts, collision, scale=SCALE)
+
+
+def survey_lamp(lit=False):
+    """A lamp's lens, its foot at the origin, facing +Z: off on LAMP_OFF, which the game swaps for a
+    glowing slot. The lit one is for the icon and previews only."""
+    lens = lathe([(0.0, LAMP_HEIGHT), (LAMP_RADIUS * 0.55, LAMP_HEIGHT * 0.92), (LAMP_RADIUS * 0.9, LAMP_HEIGHT * 0.6),
+                  (LAMP_RADIUS, LAMP_HEIGHT * 0.2), (LAMP_RADIUS, 0.0), (0.0, 0.0)], segments=16,
+                 paint=lambda face: ("lamp_lens", LAMP_OFF, None))
+    made = assemble("SM_FSSurveyLamp" + ("_Lit" if lit else ""), [lens], scale=SCALE)
+    if lit:
+        made[0].data.materials[LAMP_OFF] = lit_material(A.PHOSPHOR)
+    return made
+
+
+def lit_material(colour):
+    """A lamp lit in a colour, as the game draws it with a glowing slot: for the renders only."""
+    mat = bpy.data.materials.new("Lit")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    linear = tuple(srgb_to_linear(c / 255) for c in colour) + (1.0,)
+    bsdf.inputs["Base Color"].default_value = linear
+    bsdf.inputs["Emission Color"].default_value = linear
+    bsdf.inputs["Emission Strength"].default_value = 5.0
+    bsdf.inputs["Roughness"].default_value = 0.3
+    return mat
 
 
 # ---------------------------------------------------------------- the dish
@@ -717,7 +880,7 @@ def survey_dish():
         parts.append(cylinder(frame @ local, feed - axis * 1.0, 0.55, "steel", 8))
     # A counterweight behind the hinge.
     parts.append(block((3, -5, HINGE_Z - 4), (10, 5, HINGE_Z + 1), "painted_secondary", 0.6))
-    return assemble("SM_FSSurveyDish", parts)
+    return assemble("SM_FSSurveyDish", parts, scale=SCALE)
 
 
 # ---------------------------------------------------------------- the Survey Tablet
@@ -861,17 +1024,38 @@ def main():
     models = {
         "SM_FSSurveyStation": survey_station(),
         "SM_FSSurveyDish": survey_dish(),
+        "SM_FSSurveyLamp": survey_lamp(),
         "SM_FSSurveyTablet": survey_tablet(),
     }
+    lit_lamp = survey_lamp(lit=True)[0]
     for name, objects in models.items():
         export(objects, os.path.join(OUT, name + ".fbx"))
         report(name, objects)
-    # The station whole: its dish set on the mast, turned a little, as the build menu shows it.
+    for column, row in ((0, 0), (5, 5)):
+        at, n = tile_lamp_at(column, row)
+        print("FS_MODEL tile lamp %d,%d at=(%.2f, %.2f, %.2f) facing=(%.3f, %.3f, %.3f)" % (
+            column, row, *(at * SCALE), *n))
+    # The station whole, as the build menu shows it: its dish set on the mast, turned a little,
+    # some tiles charted and its beacon green.
     dish = models["SM_FSSurveyDish"][0].copy()
-    dish.location = DISH_PIVOT
+    dish.location = DISH_PIVOT * SCALE
     dish.rotation_euler = (0, 0, math.radians(-25))
     scene.collection.objects.link(dish)
     station = [models["SM_FSSurveyStation"][0], dish]
+    charted = {(2, 2), (3, 2), (2, 3), (3, 3), (1, 2), (4, 4), (3, 1)}
+    for row in range(6):
+        for column in range(6):
+            at, n = tile_lamp_at(column, row)
+            lamp = (lit_lamp if (column, row) in charted else models["SM_FSSurveyLamp"][0]).copy()
+            lamp.location = at * SCALE
+            lamp.rotation_euler = n.to_track_quat("Z", "Y").to_euler()
+            scene.collection.objects.link(lamp)
+            station.append(lamp)
+    beacon = lit_lamp.copy()
+    beacon.location = BEACON_AT * SCALE
+    beacon.scale = BEACON_SCALE
+    scene.collection.objects.link(beacon)
+    station.append(beacon)
     bpy.context.view_layer.update()
     # Icons: three-quarter views from the user's side (-X), a little to the left; fit_icons.py
     # crops them to their outline and makes each size.
@@ -885,11 +1069,15 @@ def main():
         for i, (yaw, pitch) in enumerate(((180, 8), (150, 25), (30, 20), (270, 5))):
             shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_%d.png" % i), 768, yaw, pitch)
         shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Panel.png"), 768, 195, 30,
-              frame=(Vector((-48, 0, 95)), 40))
+              frame=(Vector((-48, 0, 100)) * SCALE, 75 * SCALE))
+        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Lamps.png"), 768, 185, 40,
+              frame=(Vector((-44, 0, 104)) * SCALE, 16 * SCALE))
         shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Front.png"), 768, 200, 10,
-              frame=(Vector((-40, 0, 58)), 32))
-        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Dish.png"), 768, 220, 20,
-              frame=(DISH_PIVOT + Vector((0, 0, 28)), 42))
+              frame=(Vector((-40, 0, 50)) * SCALE, 60 * SCALE))
+        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Top.png"), 768, 220, 25,
+              frame=(Vector((0, 0, 215)) * SCALE, 85 * SCALE))
+        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Back.png"), 768, 20, 10,
+              frame=(Vector((44, 0, 70)) * SCALE, 40 * SCALE))
         only(scene, tablet)
         for i, (yaw, pitch) in enumerate(((180, 10), (330, 20), (90, 5))):
             shoot(scene, tablet, os.path.join(OUT, "Preview_SM_FSSurveyTablet_%d.png" % i), 768, yaw, pitch)

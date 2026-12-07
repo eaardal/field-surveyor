@@ -76,6 +76,10 @@ CELLS = {
     "lamp_amber": (AMBER, (255, 0, 0), (0, 60, 255)),              # on the amber glow slot
     "lamp_green": (PHOSPHOR, (255, 0, 0), (0, 60, 255)),           # on the green glow slot
     "red": ((196, 44, 36), (255, 0, 0), (0, 90, 0)),               # a knob's pointer, the feed horn's cap
+    # A lamp's frosted lens, which the station lights by its material (AFSSurveyStation): pale
+    # when off, the glow colour when on, so one lens serves every colour.
+    "lamp_lens": ((176, 184, 172), (255, 0, 0), (0, 40, 255)),
+    "power_yellow": ((232, 178, 28), (255, 0, 0), (0, 110, 0)),    # the ring round the power connector
 }
 
 # The screens: no paint, glossy glass; the emission mask is drawn with the picture.

@@ -2,6 +2,7 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "FGInventoryComponent.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGPowerInfoComponent.h"
@@ -21,31 +22,91 @@ using namespace FieldSurveyor;
 
 namespace
 {
-	// The art (Scripts/Art/blender_build.py): the cabinet, and the dish, which turns on its own.
+	// The art (Scripts/Art/blender_build.py): the cabinet, the dish, which turns on its own, and a
+	// lamp's lens, which the station lights by swapping its material.
 	const TCHAR* const CabinetArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyStation.SM_FSSurveyStation");
 	const TCHAR* const DishArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyDish.SM_FSSurveyDish");
-	// Stand-ins from the engine's basic shapes (1 m cube, 1 m cylinder) if the art is missing.
+	const TCHAR* const LampArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyLamp.SM_FSSurveyLamp");
+	// A lamp's material for each StatusLight: off, red, amber, green (Scripts/Art/unreal_import.py).
+	const TCHAR* const LampMaterialArt[] = {
+		TEXT("/FieldSurveyor/Art/Materials/MI_FSLampOff.MI_FSLampOff"),
+		TEXT("/FieldSurveyor/Art/Materials/MI_FSLampRed.MI_FSLampRed"),
+		TEXT("/FieldSurveyor/Art/Materials/MI_FSAtlasLamp.MI_FSAtlasLamp"),
+		TEXT("/FieldSurveyor/Art/Materials/MI_FSAtlasGlow.MI_FSAtlasGlow"),
+	};
+	// Loaded once with the class defaults, and kept (FSArt::Load).
+	UMaterialInterface* StationLampMaterials[UE_ARRAY_COUNT(LampMaterialArt)] = {};
+	// Stand-ins from the engine's basic shapes (1 m cube, cylinder and sphere) if the art is missing.
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylinderPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
+	const TCHAR* const SpherePath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
 
 	// The cabinet, in cm: its screen faces -X, where the player stands; the power socket is at the
-	// back. These mirror the art's numbers (blender_build.py's "C++" marks).
-	const FVector CabinetSize(80.0, 100.0, 190.0);
-	constexpr double ScreenHeight = 139.0;
-	constexpr double ScreenDiameter = 55.0;
-	constexpr double DishDiameter = 64.0;
+	// back. These mirror the art's numbers (blender_build.py's "C++" marks), which it builds at
+	// two thirds of these and scales by ArtScale.
+	constexpr double ArtScale = 1.5;
+	const FVector CabinetSize(120.0, 200.0, 285.0);
+	constexpr double ScreenHeight = 139.0 * ArtScale;
+	constexpr double ScreenDiameter = 55.0 * ArtScale;
+	constexpr double DishDiameter = 64.0 * ArtScale;
 	// The dish's turntable, on the mast on top (DISH_PIVOT).
-	const FVector DishPivotAt(0.0, 0.0, 202.0);
-	// Where power wires attach, the socket's tip (POWER_SOCKET).
-	const FVector PowerSocket(43.0, 0.0, 60.0);
-	// The control panel juts out to -55 at the front; the dish reaches 55 above its pivot.
-	const FBox ClearanceBox(FVector(-55.0, -51.0, 0.0), FVector(44.0, 51.0, 257.0));
+	const FVector DishPivotAt(0.0, 0.0, 202.0 * ArtScale);
+	// Where power wires attach, the connector's tip (POWER_SOCKET).
+	const FVector PowerSocket(47.6 * ArtScale, 0.0, 60.0 * ArtScale);
+	// The control board juts out to -83 at the front, the connector to 72 at the back; the dish
+	// reaches 83 above its pivot, past the whip antennas.
+	const FBox ClearanceBox(FVector(-83.0, -101.0, 0.0), FVector(72.0, 101.0, 386.0));
+
+	// The control board's slope, from the screen's foot down to its front edge (slope()), and the
+	// tile lamps on it (TILE_LAMPS): GridPitch apart, GridRise above the slope.
+	const FVector SlopeTop = FVector(-32.0, 0.0, 108.0) * ArtScale;
+	const FVector SlopeFront = FVector(-53.2, 0.0, 98.0) * ArtScale;
+	constexpr double GridPitch = 3.2 * ArtScale;
+	constexpr double GridRise = 2.3 * ArtScale;
+	// The status beacon on the roof's front corner, at the user's left: the lamp stretched into a
+	// tall dome (BEACON_AT, BEACON_SCALE). Unreal's Y is the art's turned round.
+	const FVector StatusLampAt = FVector(-37.0, -54.0, 195.5) * ArtScale;
+	const FVector StatusLampScale(4.5, 4.5, 8.0);
+	// The stand-in sphere, 1 m across, shrunk to a lamp's lens.
+	constexpr double StandInLampScale = 0.036;
 
 	// How often the server looks whether the station's draw has changed.
 	constexpr float PowerCheckSeconds = 1.f;
 
 	constexpr float DishTurnsPerSecond = 1.f / static_cast<float>(Domain::Sweep::ArmTurnSeconds);
 	constexpr float DishFramesPerSecond = 30.f;
+	// Often enough for the beacon's blink (Domain::BlinkSeconds).
+	constexpr float LampCheckSeconds = 0.1f;
+
+	UStaticMeshComponent* MakeLamp(AFSSurveyStation* Station, USceneComponent* Root, const FName Name)
+	{
+		UStaticMeshComponent* Lamp = Station->CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Lamp->SetupAttachment(Root);
+		Lamp->SetMobility(EComponentMobility::Static);
+		Lamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Lamp->SetGenerateOverlapEvents(false);
+		Lamp->SetCastShadow(false);
+		return Lamp;
+	}
+
+	void LightLamp(UStaticMeshComponent* Lamp, Domain::StatusLight Light)
+	{
+		UMaterialInterface* Material = StationLampMaterials[static_cast<int32>(Light)];
+		if (!Lamp || !Material)
+		{
+			return;
+		}
+		for (int32 Slot = 0; Slot < Lamp->GetNumMaterials(); ++Slot)
+		{
+			Lamp->SetMaterial(Slot, Material);
+		}
+	}
+
+	void CopyMesh(UStaticMeshComponent* To, const UStaticMeshComponent* From)
+	{
+		To->SetStaticMesh(From->GetStaticMesh());
+		To->SetRelativeTransform(From->GetRelativeTransform());
+	}
 }
 
 AFSSurveyStation::AFSSurveyStation()
@@ -76,6 +137,16 @@ AFSSurveyStation::AFSSurveyStation()
 	PowerConnection->SetupAttachment(Root);
 	PowerConnection->SetRelativeLocation(PowerSocket);
 
+	for (int32 Index = 0; Index < Domain::TileCount; ++Index)
+	{
+		UStaticMeshComponent* Lamp = MakeLamp(this, Root, *FString::Printf(TEXT("TileLamp%02d"), Index));
+		Lamp->SetRelativeTransform(TileLampTransform(*Domain::Tile::FromIndex(Index)));
+		TileLamps.Add(Lamp);
+	}
+	StatusLamp = MakeLamp(this, Root, TEXT("StatusLamp"));
+	StatusLamp->SetRelativeLocation(StatusLampAt);
+	StatusLamp->SetRelativeScale3D(StatusLampScale);
+
 	mDisplayName = LOCTEXT("SurveyStationName", "Survey Station");
 	mDescription = LOCTEXT("SurveyStationDescription",
 	                       "Sweeps the whole planet for resource nodes from the Space Elevator, and charts the map tile by tile.");
@@ -99,6 +170,11 @@ AFSSurveyStation::AFSSurveyStation()
 		ScreenMesh->SetRelativeTransform(Defaults->ScreenMesh->GetRelativeTransform());
 		DishMesh->SetStaticMesh(Defaults->DishMesh->GetStaticMesh());
 		DishMesh->SetRelativeTransform(Defaults->DishMesh->GetRelativeTransform());
+		for (int32 Index = 0; Index < TileLamps.Num() && Index < Defaults->TileLamps.Num(); ++Index)
+		{
+			CopyMesh(TileLamps[Index], Defaults->TileLamps[Index]);
+		}
+		CopyMesh(StatusLamp, Defaults->StatusLamp);
 		mClearanceData = Defaults->mClearanceData;
 	}
 }
@@ -109,6 +185,22 @@ void AFSSurveyStation::ConfigureDefaults()
 	FFGClearanceData Clearance;
 	Clearance.ClearanceBox = ClearanceBox;
 	Defaults->mClearanceData = {Clearance};
+
+	for (int32 Light = 0; Light < UE_ARRAY_COUNT(LampMaterialArt); ++Light)
+	{
+		StationLampMaterials[Light] = FSArt::LoadOwnOr<UMaterialInterface>(LampMaterialArt[Light], nullptr);
+	}
+	// A lamp's lens has its foot at its origin; the stand-in sphere is centred on its own.
+	UStaticMesh* Lamp = FSArt::LoadOwnOr<UStaticMesh>(LampArt, nullptr);
+	UStaticMesh* LampShape = Lamp ? Lamp : FSArt::Load<UStaticMesh>(SpherePath);
+	const double LampScale = Lamp ? 1.0 : StandInLampScale;
+	for (int32 Index = 0; Index < Defaults->TileLamps.Num(); ++Index)
+	{
+		Defaults->TileLamps[Index]->SetStaticMesh(LampShape);
+		Defaults->TileLamps[Index]->SetRelativeScale3D(FVector(LampScale));
+	}
+	Defaults->StatusLamp->SetStaticMesh(LampShape);
+	Defaults->StatusLamp->SetRelativeScale3D(StatusLampScale * LampScale);
 
 	UStaticMesh* Cabinet = FSArt::LoadOwnOr<UStaticMesh>(CabinetArt, nullptr);
 	UStaticMesh* Dish = FSArt::LoadOwnOr<UStaticMesh>(DishArt, nullptr);
@@ -161,6 +253,11 @@ void AFSSurveyStation::BeginPlay()
 	{
 		GetWorld()->GetTimerManager().SetTimer(PowerTimer, this, &AFSSurveyStation::UpdatePowerDraw, PowerCheckSeconds, true);
 	}
+	if (GetWorld() && GetNetMode() != NM_DedicatedServer)
+	{
+		GetWorld()->GetTimerManager().SetTimer(LampTimer, this, &AFSSurveyStation::UpdateLamps, LampCheckSeconds, true);
+	}
+	UpdateLamps();
 	StartDish();
 }
 
@@ -170,6 +267,7 @@ void AFSSurveyStation::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(DishTimer);
 		GetWorld()->GetTimerManager().ClearTimer(PowerTimer);
+		GetWorld()->GetTimerManager().ClearTimer(LampTimer);
 	}
 	Super::EndPlay(Reason);
 }
@@ -318,6 +416,53 @@ void AFSSurveyStation::UpdatePowerDraw()
 bool AFSSurveyStation::IsSweeping() const
 {
 	return mLastSweepStart >= 0.0 && NowSeconds() < mLastSweepStart + Domain::Sweep::ArmTurnSeconds;
+}
+
+FTransform AFSSurveyStation::TileLampTransform(Domain::Tile Tile)
+{
+	const FVector Down = (SlopeFront - SlopeTop).GetSafeNormal();
+	const FVector Up(Down.Z, 0.0, -Down.X);
+	const FVector Centre = (SlopeTop + SlopeFront) / 2.0;
+	const FVector At = Centre + Down * (Tile.Row() - 2.5) * GridPitch + FVector::RightVector * (Tile.Column() - 2.5) * GridPitch
+		+ Up * GridRise;
+	return FTransform(FRotationMatrix::MakeFromZ(Up).Rotator(), At);
+}
+
+bool AFSSurveyStation::IsTileLampLit(Domain::Tile Tile) const
+{
+	return bLampsLit && (LitTiles & (static_cast<uint64>(1) << Tile.Index())) != 0;
+}
+
+void AFSSurveyStation::UpdateLamps()
+{
+	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	const Domain::ChartedTiles Charted = Survey ? Survey->Charted() : Domain::ChartedTiles();
+	const bool bPowered = HasPower();
+	uint64 Lit = 0;
+	for (int32 Index = 0; Index < TileLamps.Num(); ++Index)
+	{
+		if (Domain::IsTileLampLit(Charted, *Domain::Tile::FromIndex(Index), bPowered))
+		{
+			Lit |= static_cast<uint64>(1) << Index;
+		}
+	}
+	for (int32 Index = 0; Index < TileLamps.Num(); ++Index)
+	{
+		const uint64 Bit = static_cast<uint64>(1) << Index;
+		if (!bLampsLit || ((Lit ^ LitTiles) & Bit) != 0)
+		{
+			LightLamp(TileLamps[Index], (Lit & Bit) != 0 ? Domain::StatusLight::Green : Domain::StatusLight::Off);
+		}
+	}
+	const Domain::StatusLight Status = Domain::StationStatusLight(
+		{.Powered = bPowered, .ChartedCount = Charted.Count(), .Sweeping = IsSweeping(), .NowSeconds = NowSeconds()});
+	if (!bLampsLit || Status != ShownStatus)
+	{
+		LightLamp(StatusLamp, Status);
+	}
+	LitTiles = Lit;
+	ShownStatus = Status;
+	bLampsLit = true;
 }
 
 double AFSSurveyStation::NowSeconds() const

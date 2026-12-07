@@ -8,6 +8,7 @@
 #include "Application/StationCommands.h"
 #include "Domain/PowerItems.h"
 #include "Domain/StationPower.h"
+#include "Domain/StatusLight.h"
 #include "Domain/Tile.h"
 
 #include "FSSurveyStation.generated.h"
@@ -19,7 +20,9 @@ class UStaticMeshComponent;
 // The Survey Station: a radar cabinet with a dish on top. Its use key opens the Survey Map. It
 // sweeps the planet from the Space Elevator and charts tiles; the player pays for each at the
 // button, from what they carry. It keeps every charted tile up: 1 MW at rest and 5 MW for every
-// charted tile, and 100 MW more while a sweep's arm turns (Domain::StationDrawMW).
+// charted tile, and 100 MW more while a sweep's arm turns (Domain::StationDrawMW). Its control
+// board has a lamp for each of the 6 x 6 tiles, lit while the tile is charted, and its roof a
+// status beacon (Domain::StationStatusLight).
 //
 // Builds before payment at the button kept a player's credit in the station: what one still
 // holds (counts, saved and replicated with the building) is taken back from its screen, or
@@ -81,6 +84,17 @@ public:
 
 	// While its arm turns.
 	bool IsSweeping() const;
+
+	// --- The lamps, which each machine lights for itself from what replicates (the charted tiles,
+	// the power, the sweep)
+
+	// Where a tile's lamp stands on the control board, facing up off its slope: column A (the
+	// west) at the user's left, row 1 (the north) by the screen.
+	static FTransform TileLampTransform(FieldSurveyor::Domain::Tile Tile);
+	bool IsTileLampLit(FieldSurveyor::Domain::Tile Tile) const;
+	FieldSurveyor::Domain::StatusLight StatusLight() const { return ShownStatus; }
+	// Lights the lamps as things are now; a timer does it ten times a second.
+	void UpdateLamps();
 	// Fires when the credit, the Print tray or the sweep change, on the server and on clients.
 	FSimpleMulticastDelegate OnChanged;
 
@@ -112,6 +126,13 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Survey Station")
 	TObjectPtr<UFGPowerConnectionComponent> PowerConnection;
+
+	// One a tile, in tile index order.
+	UPROPERTY(VisibleAnywhere, Category = "Survey Station")
+	TArray<TObjectPtr<UStaticMeshComponent>> TileLamps;
+
+	UPROPERTY(VisibleAnywhere, Category = "Survey Station")
+	TObjectPtr<UStaticMeshComponent> StatusLamp;
 
 	UPROPERTY(SaveGame, ReplicatedUsing = OnRep_Slots)
 	int32 mCoupons = 0;
@@ -149,4 +170,9 @@ private:
 
 	FTimerHandle DishTimer;
 	FTimerHandle PowerTimer;
+	FTimerHandle LampTimer;
+	// What the lamps show, so their materials change only when that does.
+	uint64 LitTiles = 0;
+	FieldSurveyor::Domain::StatusLight ShownStatus = FieldSurveyor::Domain::StatusLight::Off;
+	bool bLampsLit = false;
 };

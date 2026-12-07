@@ -26,9 +26,12 @@ REPORT = open(ARGS[1] if len(ARGS) > 1 else os.path.join(ART, "import-report.txt
 ROOT = "/FieldSurveyor/Art"
 PAINTABLE = "/Game/FactoryGame/Buildable/Factory/Barrier/Material/MI_Barrier_01"
 PAINTABLE_GLOW = "/Game/FactoryGame/Buildable/Factory/BlueprintDesigner/Material/MI_BlueprintDesigner_Computer_01"
-# The glow colours, linear: the Survey Map's phosphor green (FSUiStyle::Phosphor) and lamp amber.
+# The glow colours, linear: the Survey Map's phosphor green (FSUiStyle::Phosphor) and lamp amber;
+# the status beacon's red; black for a lamp that is off.
 PHOSPHOR = unreal.LinearColor(0.15, 1.0, 0.27, 1.0)
 AMBER = unreal.LinearColor(1.0, 0.48, 0.05, 1.0)
+RED = unreal.LinearColor(1.0, 0.06, 0.03, 1.0)
+DARK = unreal.LinearColor(0.0, 0.0, 0.0, 1.0)
 
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 library = unreal.EditorAssetLibrary
@@ -167,9 +170,14 @@ def main():
         "MI_FSAtlas": material_instance("MI_FSAtlas", PAINTABLE, textures),
         "MI_FSAtlasGlow": material_instance("MI_FSAtlasGlow", PAINTABLE_GLOW, textures, {"Emissive Color": PHOSPHOR}),
         "MI_FSAtlasLamp": material_instance("MI_FSAtlasLamp", PAINTABLE_GLOW, textures, {"Emissive Color": AMBER}),
+        # A lamp the station lights by swapping these (AFSSurveyStation): the same glowing parent,
+        # so off is only a black glow colour.
+        "MI_FSLampOff": material_instance("MI_FSLampOff", PAINTABLE_GLOW, textures, {"Emissive Color": DARK}),
     }
+    material_instance("MI_FSLampRed", PAINTABLE_GLOW, textures, {"Emissive Color": RED})
     mesh("SM_FSSurveyStation", slots, lods=((1.0, 1.0), (0.5, 0.35), (0.2, 0.12)))
     mesh("SM_FSSurveyDish", slots, lods=((1.0, 1.0), (0.5, 0.3)))
+    mesh("SM_FSSurveyLamp", slots)
     mesh("SM_FSSurveyTablet", slots, lods=((1.0, 1.0), (0.5, 0.2)))
 
     saved = library.save_directory(ROOT, only_if_is_dirty=False, recursive=True)

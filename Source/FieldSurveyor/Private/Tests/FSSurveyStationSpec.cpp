@@ -9,6 +9,7 @@
 #include "GameObjects/FSContentRegistration.h"
 #include "GameObjects/FSItems.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Tests/FSSpecPurse.h"
 #include "Misc/AutomationTest.h"
 #include "Presentation/FSSurveyStationWidget.h"
@@ -22,6 +23,17 @@ using namespace FieldSurveyor;
 namespace
 {
 	const Domain::ResourceId SweptIron{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"};
+
+	FString MaterialOf(const UStaticMeshComponent* Mesh)
+	{
+		const UMaterialInterface* Material = Mesh ? Mesh->GetMaterial(0) : nullptr;
+		return Material ? Material->GetPathName() : FString();
+	}
+
+	FString LampMaterial(const TCHAR* Name)
+	{
+		return FString::Printf(TEXT("/FieldSurveyor/Art/Materials/%s.%s"), Name, Name);
+	}
 }
 
 BEGIN_DEFINE_SPEC(FFSSurveyStationSpec, "FieldSurveyor.SurveyStation",
@@ -61,9 +73,65 @@ void FFSSurveyStationSpec::Define()
 		TestEqual(TEXT("dish"), PathOf(Station->DishMesh), FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyDish.SM_FSSurveyDish")));
 		TestTrue(TEXT("the screen is the cabinet's"), PathOf(Station->ScreenMesh).IsEmpty());
 		TestTrue(TEXT("the dish turns on its pivot"), Station->DishMesh->GetAttachParent() == Station->DishPivot);
-		TestEqual(TEXT("the pivot on the mast"), Station->DishPivot->GetRelativeLocation().Z, 202.0);
+		TestEqual(TEXT("the pivot on the mast, 1.5 times as high as the art is drawn"), Station->DishPivot->GetRelativeLocation().Z, 303.0);
+		TestEqual(TEXT("a lamp a tile"), Station->TileLamps.Num(), 36);
+		TestEqual(TEXT("the lamp's lens"), PathOf(Station->TileLamps[0]), FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyLamp.SM_FSSurveyLamp")));
+		TestEqual(TEXT("the beacon is a lamp too"), PathOf(Station->StatusLamp), PathOf(Station->TileLamps[0]));
 		TestNotNull(TEXT("power socket"), Station->FindComponentByClass<UFGPowerConnectionComponent>());
 		TestTrue(TEXT("clearance"), Station->mClearanceData.Num() == 1 && Station->mClearanceData[0].ClearanceBox.IsValid);
+	});
+
+	It("sets a lamp a tile on its control board in the art's grid, A1 at the user's left by the screen", [this]()
+	{
+		// Where blender_build.py puts them: it prints them as "FS_MODEL tile lamp".
+		const FTransform First = AFSSurveyStation::TileLampTransform(*Domain::Tile::At(0, 0));
+		const FTransform Last = AFSSurveyStation::TileLampTransform(*Domain::Tile::At(5, 5));
+		TestTrue(TEXT("A1"), First.GetLocation().Equals(FVector(-54.52, -12.0, 162.74), 0.05));
+		TestTrue(TEXT("F6"), Last.GetLocation().Equals(FVector(-76.23, 12.0, 152.50), 0.05));
+		TestTrue(TEXT("facing up off the slope, towards the user"),
+		         First.GetRotation().GetUpVector().Equals(FVector(-0.427, 0.0, 0.904), 0.002));
+		TestTrue(TEXT("each lamp where its tile's is"),
+		         Station->TileLamps[Domain::Tile::At(3, 2)->Index()]->GetRelativeLocation().Equals(
+			         AFSSurveyStation::TileLampTransform(*Domain::Tile::At(3, 2)).GetLocation(), 0.01));
+	});
+
+	It("lights the lamp of each charted tile while it has power", [this]()
+	{
+		const Domain::Tile Charted = *Domain::Tile::At(1, 4);
+		const Domain::Tile Uncharted = *Domain::Tile::At(4, 1);
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 1;
+		(void)Station->Chart(Charted, Payer);
+
+		Station->UpdateLamps();
+		TestFalse(TEXT("dark without power"), Station->IsTileLampLit(Charted));
+		TestEqual(TEXT("its lens off"), MaterialOf(Station->TileLamps[Charted.Index()]), LampMaterial(TEXT("MI_FSLampOff")));
+
+		Station->mHasPower = true;
+		Station->UpdateLamps();
+		TestTrue(TEXT("lit with power"), Station->IsTileLampLit(Charted));
+		TestFalse(TEXT("an uncharted tile's stays dark"), Station->IsTileLampLit(Uncharted));
+		TestEqual(TEXT("lit green"), MaterialOf(Station->TileLamps[Charted.Index()]), LampMaterial(TEXT("MI_FSAtlasGlow")));
+		TestEqual(TEXT("the other off"), MaterialOf(Station->TileLamps[Uncharted.Index()]), LampMaterial(TEXT("MI_FSLampOff")));
+	});
+
+	It("shows on its beacon red without power, amber with nothing to keep up, green keeping tiles up", [this]()
+	{
+		Station->UpdateLamps();
+		TestTrue(TEXT("red"), Station->StatusLight() == Domain::StatusLight::Red);
+		TestEqual(TEXT("red lens"), MaterialOf(Station->StatusLamp), LampMaterial(TEXT("MI_FSLampRed")));
+
+		Station->mHasPower = true;
+		Station->UpdateLamps();
+		TestTrue(TEXT("amber"), Station->StatusLight() == Domain::StatusLight::Amber);
+		TestEqual(TEXT("amber lens"), MaterialOf(Station->StatusLamp), LampMaterial(TEXT("MI_FSAtlasLamp")));
+
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 1;
+		(void)Station->Chart(*Domain::Tile::At(2, 2), Payer);
+		Station->UpdateLamps();
+		TestTrue(TEXT("green"), Station->StatusLight() == Domain::StatusLight::Green);
+		TestEqual(TEXT("green lens"), MaterialOf(Station->StatusLamp), LampMaterial(TEXT("MI_FSAtlasGlow")));
 	});
 
 	It("opens the Survey Station screen when used", [this]()
