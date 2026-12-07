@@ -16,7 +16,8 @@ namespace
     const ResourceId Iron{"/Script/FactoryGame.Desc_OreIron_C"};
     const ResourceId Uranium{"/Script/FactoryGame.Desc_OreUranium_C"};
     const ResourceSet Scannable{Iron};
-    const PowerItemCounts OneSlug{.BlueSlugs = 1};
+    constexpr int OneShard = 1;
+    constexpr int NoShards = 0;
 
     SweepConditions Ready()
     {
@@ -26,25 +27,25 @@ namespace
 
 TEST_CASE("A sweep checks out when everything is ready", "[CheckSweep]")
 {
-    CHECK(CheckSweep({Iron}, Scannable, Ready(), OneSlug, 100.0) == SweepResult::Started);
+    CHECK(CheckSweep({Iron}, Scannable, Ready(), OneShard, 100.0) == SweepResult::Started);
 }
 
 TEST_CASE("A sweep check gives the first refusal, in the order a sweep checks them", "[CheckSweep]")
 {
-    CHECK(CheckSweep({}, Scannable, SweepConditions{}, PowerItemCounts{}, 0.0) == SweepResult::NothingChosen);
-    CHECK(CheckSweep({Uranium}, Scannable, SweepConditions{}, PowerItemCounts{}, 0.0) == SweepResult::NotScannable);
-    CHECK(CheckSweep({Iron}, Scannable, SweepConditions{}, PowerItemCounts{}, 0.0) == SweepResult::NoUplink);
+    CHECK(CheckSweep({}, Scannable, SweepConditions{}, NoShards, 0.0) == SweepResult::NothingChosen);
+    CHECK(CheckSweep({Uranium}, Scannable, SweepConditions{}, NoShards, 0.0) == SweepResult::NotScannable);
+    CHECK(CheckSweep({Iron}, Scannable, SweepConditions{}, NoShards, 0.0) == SweepResult::NoUplink);
 
     SweepConditions unpowered = Ready();
     unpowered.HasPower = false;
-    CHECK(CheckSweep({Iron}, Scannable, unpowered, PowerItemCounts{}, 0.0) == SweepResult::NoPower);
+    CHECK(CheckSweep({Iron}, Scannable, unpowered, NoShards, 0.0) == SweepResult::NoPower);
 
     SweepConditions turning = Ready();
     turning.LastSweepStartSeconds = 95.0;
-    CHECK(CheckSweep({Iron}, Scannable, turning, PowerItemCounts{}, 100.0) == SweepResult::ArmStillTurning);
-    CHECK(CheckSweep({Iron}, Scannable, turning, OneSlug, 105.0) == SweepResult::Started);
+    CHECK(CheckSweep({Iron}, Scannable, turning, NoShards, 100.0) == SweepResult::ArmStillTurning);
+    CHECK(CheckSweep({Iron}, Scannable, turning, OneShard, 105.0) == SweepResult::Started);
 
-    CHECK(CheckSweep({Iron}, Scannable, Ready(), PowerItemCounts{}, 100.0) == SweepResult::NoPowerItem);
+    CHECK(CheckSweep({Iron}, Scannable, Ready(), NoShards, 100.0) == SweepResult::NoPowerShard);
 }
 
 TEST_CASE("A chart check gives what charting would", "[CheckChart]")

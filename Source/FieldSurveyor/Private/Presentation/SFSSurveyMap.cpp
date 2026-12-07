@@ -19,6 +19,9 @@ namespace
 	constexpr int32 ArmTrailLines = 14;
 	constexpr double ArmTrailRadians = 0.6;
 	constexpr double ArmLength = 1.5; // map units: past every corner from anywhere on the map
+	// A claimed node is taken: its marker shows muted, with a check.
+	constexpr float ClaimedOpacity = 0.45f;
+	constexpr float CheckBadgeShare = 0.55f; // of the marker's size
 
 	void Box(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& At,
 	         const FVector2D& Size, const FSlateBrush* Brush, const FLinearColor& Tint)
@@ -51,6 +54,18 @@ namespace
 		TArray<FVector2f> Points{FVector2f(From), FVector2f(To)};
 		FSlateDrawElement::MakeLines(Out, Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true,
 		                             Thickness);
+	}
+
+	// A check mark in a disc, its top-left corner at the point.
+	void CheckBadge(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& At, float Side,
+	                float Opacity)
+	{
+		const FVector2D Size(Side, Side);
+		Shape(Out, Layer, Geometry, At, Size, true, true, FSUiStyle::Phosphor.CopyWithNewOpacity(Opacity));
+		TArray<FVector2f> Tick{FVector2f(At + Size * FVector2D(0.26, 0.52)), FVector2f(At + Size * FVector2D(0.44, 0.72)),
+		                       FVector2f(At + Size * FVector2D(0.76, 0.3))};
+		FSlateDrawElement::MakeLines(Out, Layer + 1, Geometry.ToPaintGeometry(), Tick, ESlateDrawEffect::None,
+		                             FSUiStyle::Screen.CopyWithNewOpacity(Opacity), true, FMath::Max(1.5f, Side * 0.16f));
 	}
 
 	void Label(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& At,
@@ -211,18 +226,25 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		const float Brightness = static_cast<float>(State->Visibility[Index].Brightness);
 		const FVector2D At = State->View.ToLocal(State->MapPointOf(Node.Location), Size) - MarkerBox / 2.0;
 		const bool bRound = Node.Kind != Domain::NodeKind::ResourceWell;
+		// A claimed node is muted, and carries a check.
+		const float Opacity = Brightness * (Node.Claimed ? ClaimedOpacity : 1.f);
 		FLinearColor Color = FSResourceInfo::PurityColor(Node.Purity);
-		Color.A *= Brightness;
+		Color.A *= Opacity;
 		FLinearColor Backing = FSUiStyle::Screen;
 		Backing.A *= Brightness;
 
-		// Hollow when unclaimed, solid when claimed; wells square, the rest round.
-		Shape(Out, Layer, Geometry, At, MarkerBox, true, bRound, Node.Claimed ? Color : Backing);
+		// Wells square, the rest round.
+		Shape(Out, Layer, Geometry, At, MarkerBox, true, bRound, Backing);
 		Shape(Out, Layer + 1, Geometry, At, MarkerBox, false, bRound, Color);
 		if (const FSlateBrush* Icon = FSResourceInfo::Icon(Node.Resource))
 		{
 			const FVector2D IconBox = MarkerBox * 0.7;
-			Box(Out, Layer + 2, Geometry, At + (MarkerBox - IconBox) / 2.0, IconBox, Icon, FLinearColor(1.f, 1.f, 1.f, Brightness));
+			Box(Out, Layer + 2, Geometry, At + (MarkerBox - IconBox) / 2.0, IconBox, Icon, FLinearColor(1.f, 1.f, 1.f, Opacity));
+		}
+		if (Node.Claimed)
+		{
+			const float Badge = Marker * CheckBadgeShare;
+			CheckBadge(Out, Layer + 3, Geometry, At + MarkerBox - FVector2D(Badge * 0.8, Badge * 0.8), Badge, Brightness);
 		}
 		// Nodes of the resources the print's Flowsheet takes stand out with an amber ring.
 		if (State->IsWantedByPrint(Node))

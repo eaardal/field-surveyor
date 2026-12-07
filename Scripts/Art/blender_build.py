@@ -507,8 +507,11 @@ SCREEN_CENTRE_Z = 139.0
 
 # The dish's turntable sits on a short mast on top (C++: DishPivotAt).
 DISH_PIVOT = Vector((0.0, 0.0, 202.0))
-# The power connector on the back: wires attach at its tip (C++: PowerSocket).
-POWER_SOCKET = Vector((BACK + 7.6, 0.0, 60.0))
+# The power connector on the roof, at the back between the whips, facing up, as the game's machines
+# carry theirs: the station can stand with its back to a wall. Wires attach at its tip (C++:
+# PowerSocket). The dish's rim swings no lower than 10 over the roof, and only within 31 of the
+# mast, so the connector stands 35 from it and 9 tall.
+POWER_SOCKET = Vector((BACK - 5.0, 0.0, TOP + CAP + 9.0))
 
 # The board's 6 x 6 tile lamps, one a tile of the Survey Map, lit when it is charted: column A (the
 # west) at the user's left, row 1 (the north) up the slope by the screen. Each sits GRID_RISE above
@@ -726,17 +729,25 @@ def front_parts():
     return parts
 
 
+def power_connector():
+    """The power connector on the roof: a bolted plate, the yellow ring and the post, wires at its
+    tip."""
+    up = Vector((0, 0, 1))
+    base = TOP + CAP
+    x = POWER_SOCKET.x
+    parts = [block((x - 4.5, -9.0, base), (x + 4.5, 9.0, base + 1.6), "dark_steel", 0.5)]
+    for dx, dy in ((-3.2, -7.2), (3.2, -7.2), (-3.2, 7.2), (3.2, 7.2)):
+        parts.append(bolt((x + dx, dy, base + 1.6), up, 1.1))
+    parts.append(cylinder((x, 0, base + 1.6), (x, 0, base + 2.4), 4.2, "power_yellow", 32))
+    parts.append(cylinder((x, 0, base + 2.4), (x, 0, POWER_SOCKET.z - 0.6), 3.0, "steel", 24))
+    parts.append(cylinder((x, 0, POWER_SOCKET.z - 0.6), POWER_SOCKET, 1.9, "brass", 16))
+    return parts
+
+
 def back_parts():
-    """The power connector with its yellow ring, a vented access panel and the maker's plate on the
-    side."""
+    """Two vented access panels, and the maker's plate on the side."""
     out = Vector((1, 0, 0))
-    socket_z = POWER_SOCKET.z
-    parts = [block((BACK - 0.5, -13, socket_z - 13), (BACK + 3.0, 13, socket_z + 13), "dark_steel", 0.6)]
-    parts.append(cylinder((BACK + 3.0, 0, socket_z), (BACK + 3.8, 0, socket_z), 8.0, "power_yellow", 32))
-    parts.append(cylinder((BACK + 3.0, 0, socket_z), (POWER_SOCKET.x - 0.6, 0, socket_z), 4.6, "steel", 24))
-    parts.append(cylinder((POWER_SOCKET.x - 0.6, 0, socket_z), POWER_SOCKET, 2.8, "brass", 16))
-    for dy, dz in ((-10.5, -10.5), (10.5, -10.5), (-10.5, 10.5), (10.5, 10.5)):
-        parts.append(bolt((BACK + 3.0, dy, socket_z + dz), out, 1.4))
+    parts = []
     for y in (-45.0, 45.0):
         parts.append(block((BACK - 0.5, y - 14, 120), (BACK + 0.8, y + 14, 176), "painted_secondary", 0.5))
         for k in range(7):
@@ -761,13 +772,14 @@ def whip_antenna(base):
 
 
 def top_parts():
-    """The dish's mast, two whip antennas at the back corners, a yagi on its own mast, and the
-    status beacon's socket at the front corner."""
+    """The dish's mast, two whip antennas at the back corners with the power connector between them, a
+    yagi on its own mast, and the status beacon's socket at the front corner."""
     base = TOP + CAP
     parts = [cylinder((DISH_PIVOT.x, 0, base), (DISH_PIVOT.x, 0, base + 1.6), 11.0, "dark_steel", 24),
              cylinder((DISH_PIVOT.x, 0, base), DISH_PIVOT, 5.5, "steel", 20)]
     for y in (56.0, -56.0):
         parts += whip_antenna((BACK - 6.0, y, base))
+    parts += power_connector()
     # The yagi: out of the dish's reach as it turns.
     mast = Vector((22.0, -50.0, base))
     boom_z = base + 18.0
@@ -802,7 +814,7 @@ def wire_ring(centre, radius, thickness, segments=24):
 
 def survey_station():
     parts = cabinet_body() + screen_parts() + control_parts() + front_parts() + back_parts() + top_parts()
-    collision = (((FRONT, -HALF_W, 0), (POWER_SOCKET.x, HALF_W, TOP + CAP)),
+    collision = (((FRONT, -HALF_W, 0), (BACK, HALF_W, TOP + CAP)),
                  ((PANEL_X, -HALF_W, PANEL_UNDER), (FRONT, HALF_W, SCREEN_BOTTOM.z)),
                  ((HOOD_X, -HALF_W, HOOD_BOTTOM), (FRONT, HALF_W, TOP + CAP)))
     return assemble("SM_FSSurveyStation", parts, collision, scale=SCALE)
@@ -1076,8 +1088,9 @@ def main():
               frame=(Vector((-40, 0, 50)) * SCALE, 60 * SCALE))
         shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Top.png"), 768, 220, 25,
               frame=(Vector((0, 0, 215)) * SCALE, 85 * SCALE))
-        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Back.png"), 768, 20, 10,
-              frame=(Vector((44, 0, 70)) * SCALE, 40 * SCALE))
+        # The back, with the power connector on the roof.
+        shoot(scene, station, os.path.join(OUT, "Preview_SM_FSSurveyStation_Back.png"), 768, 25, 30,
+              frame=(Vector((30, 0, 175)) * SCALE, 45 * SCALE))
         only(scene, tablet)
         for i, (yaw, pitch) in enumerate(((180, 10), (330, 20), (90, 5))):
             shoot(scene, tablet, os.path.join(OUT, "Preview_SM_FSSurveyTablet_%d.png" % i), 768, yaw, pitch)

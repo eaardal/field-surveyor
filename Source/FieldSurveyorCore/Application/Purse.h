@@ -1,11 +1,10 @@
 #pragma once
 
-#include "Domain/PowerItems.h"
-
 namespace FieldSurveyor::Application
 {
-    // Port: what the paying player carries, which a Survey Station's commands are paid from.
-    // The game adapter takes the items out of the player's inventory.
+    // Port: what the paying player carries, which a Survey Station's commands are paid from:
+    // FICSIT Coupons for charting, Power Shards for sweeps. The game adapter takes the items out
+    // of the player's inventory.
     class Purse
     {
     public:
@@ -14,7 +13,7 @@ namespace FieldSurveyor::Application
         virtual int Coupons() const = 0;
         virtual void TakeCoupons(int count) = 0;
 
-        virtual Domain::PowerItemCounts PowerItems() const = 0;
-        virtual void TakePowerItem(Domain::PowerItem item) = 0;
+        virtual int PowerShards() const = 0;
+        virtual void TakePowerShards(int count) = 0;
     };
 }

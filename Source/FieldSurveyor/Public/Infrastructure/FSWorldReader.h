@@ -56,6 +56,10 @@ public:
 	// Whether an extractor (or a well's pressurizer) stands on the node.
 	static bool IsClaimed(const AFGResourceNodeBase* Node);
 
+	// The nodes the game's own map shows now on this machine: pinged by this player's Resource
+	// Scanner, or in a Radar Tower's reach. A well's satellite counts as its well.
+	static std::vector<FieldSurveyor::Domain::NodeId> ShownOnGameMap(const UWorld* World);
+
 	// The buildings that take from nodes, read from the game's class defaults: the miners, the
 	// oil extractor, the Resource Well Extractor and the geothermal generator, in that order. One
 	// the game cannot say a rate for is left out.

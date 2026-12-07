@@ -4,19 +4,7 @@
 
 using namespace FieldSurveyor::Domain;
 
-TEST_CASE("A sweep spends the least valuable power item first", "[PowerItems]")
-{
-    // Blue Power Slug, then Power Shard, then Yellow, then Purple.
-    CHECK(NextPowerItemToSpend({.BlueSlugs = 1, .PowerShards = 1, .YellowSlugs = 1, .PurpleSlugs = 1}) == PowerItem::BlueSlug);
-    CHECK(NextPowerItemToSpend({.PowerShards = 2, .YellowSlugs = 1, .PurpleSlugs = 1}) == PowerItem::PowerShard);
-    CHECK(NextPowerItemToSpend({.YellowSlugs = 3, .PurpleSlugs = 1}) == PowerItem::YellowSlug);
-    CHECK(NextPowerItemToSpend({.PurpleSlugs = 1}) == PowerItem::PurpleSlug);
-}
-
-TEST_CASE("A purse without power items has nothing to spend", "[PowerItems]")
-{
-    CHECK_FALSE(NextPowerItemToSpend({}).has_value());
-}
+// The items an earlier version kept in a station, handed back from its screen.
 
 TEST_CASE("Power item counts count each kind of item", "[PowerItems]")
 {

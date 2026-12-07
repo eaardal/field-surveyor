@@ -36,6 +36,9 @@ public:
 	void ServerInsertPrint(AFSSurveyStation* Station, const FString& Flowsheet);
 	UFUNCTION(Server, Reliable)
 	void ServerTakeBackPrint(AFSSurveyStation* Station);
+	// Nodes this player's Resource Scanner pinged (node paths): the survey keeps them as seen.
+	UFUNCTION(Server, Reliable)
+	void ServerSeeNodes(const TArray<FString>& Nodes);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 

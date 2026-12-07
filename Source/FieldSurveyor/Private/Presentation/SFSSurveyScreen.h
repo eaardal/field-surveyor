@@ -16,10 +16,11 @@ class SFSPrintChooser;
 class SFSSurveyMap;
 
 // The Survey Station's screen, behind the CRT tube (SFSCrtOverlay): the map's filters and counts
-// on the left, the Survey Map in the middle, and on the right the station: uplink and power, the
-// sweep, charting the selected tile, and what is selected. Sweep and Chart open a payment dialog
-// (SFSPaymentDialog) over the screen; the player pays from what they carry. Insert print opens the
-// chooser of the prints they carry (SFSPrintChooser).
+// on the left, the Survey Map in the middle, and on the right the station: uplink and power, what
+// is selected, the sweep, and charting the selected tile, then the Flowsheet when Field Architect is
+// installed. Sweep and Chart open a payment dialog (SFSPaymentDialog) over the screen; the player
+// pays from what they carry. Insert print opens the chooser of the prints they carry
+// (SFSPrintChooser). Without power the screen is off: it says so, and shows nothing else.
 class SFSSurveyScreen : public SCompoundWidget
 {
 public:
@@ -60,9 +61,13 @@ public:
 	// What charting the next tile costs, and the most a tile costs.
 	int32 TilePrice() const;
 	int32 MostTilePrice() const;
-	FieldSurveyor::Domain::PowerItemCounts CarriedPowerItems() const;
+	int32 CarriedPowerShards() const;
+
+	// Whether the station has power: without it, the screen is off.
+	bool IsPowered() const;
 
 private:
+	TSharedRef<SWidget> MakeOffScreen();
 	TSharedRef<SWidget> MakeStatusPanel();
 	TSharedRef<SWidget> MakeLeftCreditPanel();
 	TSharedRef<SWidget> MakeSweepPanel();

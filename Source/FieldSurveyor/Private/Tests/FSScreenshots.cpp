@@ -42,9 +42,12 @@ namespace FSShots
 		FVector2D MapPoint;
 		EResourcePurity Purity;
 		bool bClaimed;
+		// A player has been near it.
+		bool bSeen = false;
 	};
 
-	// Nodes across the four middle tiles (C3, D3, C4, D4), which are charted.
+	// Nodes across the four middle tiles (C3, D3, C4, D4), which are charted, and two off them:
+	// one a player has seen, in the uncovered patch to the west, and one claimed in the north-east.
 	const FShotNode Nodes[] = {
 		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.38, 0.41}, RP_Pure, false},
 		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.44, 0.36}, RP_Normal, true},
@@ -52,6 +55,8 @@ namespace FSShots
 		{TEXT("/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"), {0.62, 0.58}, RP_Normal, false},
 		{TEXT("/Game/FactoryGame/Resource/RawResources/Stone/Desc_Stone.Desc_Stone_C"), {0.41, 0.6}, RP_Normal, false},
 		{TEXT("/Game/FactoryGame/Resource/RawResources/Coal/Desc_Coal.Desc_Coal_C"), {0.53, 0.62}, RP_Pure, true},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.22, 0.44}, RP_Normal, false, true},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/Stone/Desc_Stone.Desc_Stone_C"), {0.8, 0.22}, RP_Pure, true},
 	};
 
 	FString Folder()
@@ -146,6 +151,7 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 		UClass* Blueprint = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
 		Domain::ResourceSet Scannable;
 		std::optional<Domain::NodeId> First;
+		std::vector<Domain::NodeId> Seen;
 		for (const FSShots::FShotNode& Shot : FSShots::Nodes)
 		{
 			UClass* Resource = LoadClass<UFGResourceDescriptor>(nullptr, Shot.Resource);
@@ -165,9 +171,14 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 			{
 				First = Domain::NodeId{TCHAR_TO_UTF8(*Node->GetPathName())};
 			}
+			if (Shot.bSeen)
+			{
+				Seen.push_back(Domain::NodeId{TCHAR_TO_UTF8(*Node->GetPathName())});
+			}
 		}
 		Survey->UseScannable(Scannable);
 		Survey->RefreshNodes();
+		(void)Survey->SeeNodes(Seen);
 		FFSSpecPurse Payer;
 		Payer.CouponCount = 20;
 		for (const int32 Column : {2, 3})
@@ -198,6 +209,8 @@ void FFSShotsSpec::Define()
 		const std::optional<Domain::NodeId> First = Furnish(*Screen->MapState());
 		Reveal(*Screen->MapState());
 		Screen->Map()->Refresh(1.f);
+		FSShots::Shoot(*this, Screen, TEXT("station-unpowered"));
+		Station->mHasPower = true;
 		FSShots::Shoot(*this, Screen, TEXT("station"));
 		// A node selected, with its tile: the selection outline and ring.
 		if (First)
@@ -238,9 +251,8 @@ void FFSShotsSpec::Define()
 		FSShots::Shoot(*this, Screen, TEXT("pay-chart-short"));
 		Screen->ClosePayment();
 
-		// A sweep for iron and copper, with a yellow slug and two shards: the shard pays.
-		Carried->Power.YellowSlugs = 1;
-		Carried->Power.PowerShards = 2;
+		// A sweep for iron and copper, with two shards.
+		Carried->ShardCount = 2;
 		Screen->MapState()->SweepChoice = {
 			Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"},
 			Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"}};

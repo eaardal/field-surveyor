@@ -92,12 +92,12 @@ void FFSSurveySubsystemSpec::Define()
 		Survey->UseScannable(Domain::ResourceSet{Iron});
 		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(100.0, 200.0, 0.0)));
 		FFSSpecPurse Credit;
-		Credit.Power.BlueSlugs = 1;
+		Credit.ShardCount = 1;
 		const Application::SweepConditions Conditions{.Uplink = Survey->Uplink(), .HasPower = true};
 
 		const Application::SweepOutcome Outcome = Survey->StartSweep({Iron}, Conditions, Credit);
 		TestTrue(TEXT("started"), Outcome.Result == Application::SweepResult::Started);
-		TestEqual(TEXT("the slug spent"), Credit.Power.BlueSlugs, 0);
+		TestEqual(TEXT("the shard spent"), Credit.ShardCount, 0);
 		const std::vector<Domain::Sweep> Sweeps = Survey->Sweeps();
 		if (!TestEqual(TEXT("one sweep"), static_cast<int32>(Sweeps.size()), 1))
 		{
@@ -115,11 +115,11 @@ void FFSSurveySubsystemSpec::Define()
 	{
 		Survey->UseScannable(Domain::ResourceSet{});
 		FFSSpecPurse Credit;
-		Credit.Power.BlueSlugs = 1;
+		Credit.ShardCount = 1;
 		const Application::SweepOutcome Outcome =
 			Survey->StartSweep({Iron}, Application::SweepConditions{.Uplink = Domain::WorldPoint{}, .HasPower = true}, Credit);
 		TestTrue(TEXT("not scannable"), Outcome.Result == Application::SweepResult::NotScannable);
-		TestEqual(TEXT("nothing taken"), Credit.Power.BlueSlugs, 1);
+		TestEqual(TEXT("nothing taken"), Credit.ShardCount, 1);
 		TestEqual(TEXT("no sweep"), Survey->mSweeps.Num(), 0);
 	});
 
@@ -150,9 +150,63 @@ void FFSSurveySubsystemSpec::Define()
 			}
 			++Index;
 		}
-		Survey->PublishClaimed();
-		TestEqual(TEXT("nine nodes"), Survey->mClaimedNodeCount, 9);
+		// As every 5 s: the nodes read again, then published.
+		Survey->RefreshNodes();
+		Survey->PublishNodeStates();
+		TestEqual(TEXT("nine nodes"), Survey->mNodeCount, 9);
 		TestTrue(TEXT("bits"), Survey->mClaimedBits == TArray<uint8>{0b10, 0b1});
+	});
+
+	It("keeps the nodes a player comes within 50 m of, for the save and the clients", [this]()
+	{
+		UClass* NodeClass = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
+		UClass* IronClass = LoadClass<UObject>(nullptr, TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"));
+		if (!TestNotNull(TEXT("node Blueprint"), NodeClass))
+		{
+			return;
+		}
+		for (const double X : {0.0, 4000.0, 20000.0})
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AFGResourceNode* Node = World->SpawnActor<AFGResourceNode>(NodeClass, FTransform(FVector(X, 0.0, 0.0)), Params);
+			Node->mResourceClass = IronClass;
+			Node->mIsOccupied = false;
+		}
+		Survey->RefreshNodes();
+		TestTrue(TEXT("seen near the first two"), Survey->SeeNear(Domain::WorldPoint{1000.0, 1000.0}));
+		TestFalse(TEXT("nothing new the second time"), Survey->SeeNear(Domain::WorldPoint{1000.0, 1000.0}));
+		int32 Seen = 0;
+		for (const Domain::Node& Node : Survey->Nodes())
+		{
+			Seen += Node.Seen ? 1 : 0;
+		}
+		TestEqual(TEXT("two seen"), Seen, 2);
+		TestEqual(TEXT("two saved"), Survey->mSeenNodes.Num(), 2);
+		TestEqual(TEXT("for the clients"), Survey->mNodeCount, 3);
+
+		// The game's own map showed the third (a scanner's ping), and a node it does not know.
+		std::vector<Domain::NodeId> Shown;
+		for (const Domain::Node& Node : Survey->Nodes())
+		{
+			if (!Node.Seen)
+			{
+				Shown.push_back(Node.Id);
+			}
+		}
+		Shown.push_back(Domain::NodeId{"Persistent_Level:PersistentLevel.NoSuchNode"});
+		TestTrue(TEXT("the pinged node kept"), Survey->SeeNodes(Shown));
+		TestEqual(TEXT("three saved"), Survey->mSeenNodes.Num(), 3);
+
+		// Loaded from the save, the nodes read again are seen.
+		AFSSurveySubsystem* Loaded = World->SpawnActor<AFSSurveySubsystem>();
+		Loaded->mSeenNodes = Survey->mSeenNodes;
+		Loaded->PostLoadGame_Implementation(0, 0);
+		Loaded->RefreshNodes();
+		for (const Domain::Node& Node : Loaded->Nodes())
+		{
+			TestTrue(TEXT("seen after loading"), Node.Seen);
+		}
 	});
 }
 

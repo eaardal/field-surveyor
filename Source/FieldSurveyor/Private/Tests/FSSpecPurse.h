@@ -8,19 +8,10 @@ class FFSSpecPurse final : public FieldSurveyor::Application::Purse
 {
 public:
 	int CouponCount = 0;
-	FieldSurveyor::Domain::PowerItemCounts Power;
+	int ShardCount = 0;
 
 	virtual int Coupons() const override { return CouponCount; }
 	virtual void TakeCoupons(int Count) override { CouponCount -= Count; }
-	virtual FieldSurveyor::Domain::PowerItemCounts PowerItems() const override { return Power; }
-	virtual void TakePowerItem(FieldSurveyor::Domain::PowerItem Item) override
-	{
-		switch (Item)
-		{
-		case FieldSurveyor::Domain::PowerItem::BlueSlug: --Power.BlueSlugs; break;
-		case FieldSurveyor::Domain::PowerItem::PowerShard: --Power.PowerShards; break;
-		case FieldSurveyor::Domain::PowerItem::YellowSlug: --Power.YellowSlugs; break;
-		case FieldSurveyor::Domain::PowerItem::PurpleSlug: --Power.PurpleSlugs; break;
-		}
-	}
+	virtual int PowerShards() const override { return ShardCount; }
+	virtual void TakePowerShards(int Count) override { ShardCount -= Count; }
 };

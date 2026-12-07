@@ -40,6 +40,8 @@ namespace FieldSurveyor::Domain
         WorldPoint Location;
         // An extractor stands on it (for a Resource Well, a pressurizer).
         bool Claimed = false;
+        // A player has come near it (Domain::IsInSight), or the game showed it on its own map.
+        bool Seen = false;
         std::vector<WellSatellite> Satellites;
     };
 }

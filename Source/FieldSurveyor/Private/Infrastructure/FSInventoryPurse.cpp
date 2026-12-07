@@ -27,23 +27,16 @@ void FFSInventoryPurse::TakeCoupons(int Count)
 	}
 }
 
-Domain::PowerItemCounts FFSInventoryPurse::PowerItems() const
+int FFSInventoryPurse::PowerShards() const
 {
-	auto CountOf = [this](Domain::PowerItem Item)
-	{
-		UClass* Class = FSItems::PowerItem(Item);
-		return Inventory && Class ? Inventory->GetNumItems(Class) : 0;
-	};
-	return Domain::PowerItemCounts{.BlueSlugs = CountOf(Domain::PowerItem::BlueSlug),
-	                               .PowerShards = CountOf(Domain::PowerItem::PowerShard),
-	                               .YellowSlugs = CountOf(Domain::PowerItem::YellowSlug),
-	                               .PurpleSlugs = CountOf(Domain::PowerItem::PurpleSlug)};
+	UClass* Shard = FSItems::PowerShard();
+	return Inventory && Shard ? Inventory->GetNumItems(Shard) : 0;
 }
 
-void FFSInventoryPurse::TakePowerItem(Domain::PowerItem Item)
+void FFSInventoryPurse::TakePowerShards(int Count)
 {
-	if (UClass* Class = FSItems::PowerItem(Item); Inventory && Class)
+	if (UClass* Shard = FSItems::PowerShard(); Inventory && Shard && Count > 0)
 	{
-		Inventory->Remove(Class, 1);
+		Inventory->Remove(Shard, Count);
 	}
 }

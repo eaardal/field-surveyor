@@ -24,6 +24,11 @@ namespace FSItems
 		return Item;
 	}
 
+	UClass* PowerShard()
+	{
+		return PowerItem(FieldSurveyor::Domain::PowerItem::PowerShard);
+	}
+
 	UClass* PowerItem(FieldSurveyor::Domain::PowerItem Item)
 	{
 		using FieldSurveyor::Domain::PowerItem;

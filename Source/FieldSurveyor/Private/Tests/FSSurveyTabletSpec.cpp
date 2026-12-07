@@ -110,7 +110,7 @@ void FFSSurveyTabletSpec::Define()
 		Survey->UseScannable(Domain::ResourceSet{TabletIron});
 		Station->mHasPower = true;
 		FFSSpecPurse Payer;
-		Payer.Power.BlueSlugs = 1;
+		Payer.ShardCount = 1;
 		TestTrue(TEXT("swept"), Station->Sweep({TabletIron}, Payer).Result == Application::SweepResult::Started);
 
 		const TSharedRef<SFSTabletScreen> Tablet = SNew(SFSTabletScreen).WorldContext(Station);

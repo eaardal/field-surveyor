@@ -4,7 +4,6 @@
 #include "Domain/ChartedTiles.h"
 #include "Domain/CoreApi.h"
 #include "Domain/Ids.h"
-#include "Domain/PowerItems.h"
 #include "Domain/Sweep.h"
 #include "Domain/Tile.h"
 #include "Domain/WorldPoint.h"
@@ -48,23 +47,23 @@ namespace FieldSurveyor::Application
         NoPower,
         // The station's last sweep arm is still turning.
         ArmStillTurning,
-        // The purse holds no Power Slug or Power Shard.
-        NoPowerItem,
+        // The purse holds fewer Power Shards than a sweep costs.
+        NoPowerShard,
     };
 
     struct [[nodiscard]] SweepOutcome
     {
         SweepResult Result = SweepResult::Started;
         std::optional<Domain::Sweep> Started;
-        std::optional<Domain::PowerItem> Spent;
     };
 
-    // Starts a sweep for the chosen resources from the Space Elevator, spending the least valuable
-    // power item in the payer's purse. Takes nothing when it refuses.
-    // What starting a sweep would give (Started when it would start), with these in the purse;
-    // changes nothing.
+    // What starting a sweep would give (Started when it would start), with this many Power Shards
+    // in the purse; changes nothing.
     FS_CORE_API SweepResult CheckSweep(const Domain::ResourceSet& chosen, const Domain::ResourceSet& scannable,
-        const SweepConditions& conditions, const Domain::PowerItemCounts& powerItems, double nowSeconds);
+        const SweepConditions& conditions, int powerShards, double nowSeconds);
+
+    // Starts a sweep for the chosen resources from the Space Elevator, for Sweep::PowerShardCost
+    // Power Shards from the payer's purse. Takes nothing when it refuses.
 
     FS_CORE_API SweepOutcome StartSweep(const Domain::ResourceSet& chosen, const Domain::ResourceSet& scannable,
         const SweepConditions& conditions, Purse& credit, double nowSeconds);

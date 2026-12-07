@@ -4,14 +4,18 @@
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SCompoundWidget.h"
 
-// One line of a payment: an item, what it costs, and how many the player carries.
+// One line of a payment: an item, what it costs, and how many the player carries. Or a cost that
+// is not carried, such as the power a charted tile draws from then on: its text in the carried
+// column instead.
 struct FFSPaymentLine
 {
 	FText Item;
 	const FSlateBrush* Icon = nullptr;
-	// What the line takes ("5", "1"), or nothing for an item that would not be spent.
+	// What the line takes ("5", "1", "+5 MW"), or nothing for an item that would not be spent.
 	TAttribute<FText> Cost;
 	TAttribute<int32> Carried;
+	// Shown in the carried column in place of Carried, when set.
+	TAttribute<FText> CarriedText;
 	// Lit: the item the payment takes.
 	TAttribute<bool> Paid;
 	// Amber: the player carries less than it costs.

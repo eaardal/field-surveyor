@@ -77,7 +77,14 @@ void FFSSurveyStationSpec::Define()
 		TestEqual(TEXT("a lamp a tile"), Station->TileLamps.Num(), 36);
 		TestEqual(TEXT("the lamp's lens"), PathOf(Station->TileLamps[0]), FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyLamp.SM_FSSurveyLamp")));
 		TestEqual(TEXT("the beacon is a lamp too"), PathOf(Station->StatusLamp), PathOf(Station->TileLamps[0]));
-		TestNotNull(TEXT("power socket"), Station->FindComponentByClass<UFGPowerConnectionComponent>());
+		if (const UFGPowerConnectionComponent* Socket = Station->FindComponentByClass<UFGPowerConnectionComponent>();
+		    TestNotNull(TEXT("power socket"), Socket))
+		{
+			// On the roof, so the station can stand with its back to a wall.
+			const FVector At = Socket->GetRelativeLocation();
+			TestTrue(TEXT("power socket above the roof"), At.Z > 285.0);
+			TestTrue(TEXT("power socket within the cabinet's back"), At.X < 60.0);
+		}
 		TestTrue(TEXT("clearance"), Station->mClearanceData.Num() == 1 && Station->mClearanceData[0].ClearanceBox.IsValid);
 	});
 
@@ -158,17 +165,15 @@ void FFSSurveyStationSpec::Define()
 		TestEqual(TEXT("what the screen shows"), Station->PowerDrawMW(), 11.f);
 	});
 
-	It("sweeps from the Space Elevator for one Power Slug the payer carries, and draws power while the arm turns", [this]()
+	It("sweeps from the Space Elevator for one Power Shard the payer carries, and draws power while the arm turns", [this]()
 	{
 		ReadyToSweep();
 		FFSSpecPurse Payer;
-		Payer.Power.YellowSlugs = 2;
-		Payer.Power.BlueSlugs = 1;
+		Payer.ShardCount = 3;
 
 		const Application::SweepOutcome Outcome = Station->Sweep({SweptIron}, Payer);
 		TestTrue(TEXT("started"), Outcome.Result == Application::SweepResult::Started);
-		TestEqual(TEXT("the blue slug spent first"), Payer.Power.BlueSlugs, 0);
-		TestEqual(TEXT("the yellow ones kept"), Payer.Power.YellowSlugs, 2);
+		TestEqual(TEXT("one shard spent"), Payer.ShardCount, 2);
 		TestTrue(TEXT("sweeping"), Station->IsSweeping());
 		TestTrue(TEXT("producing, so drawing sweep power"), Station->CanProduce_Implementation());
 		TestEqual(TEXT("the survey tells everyone"), static_cast<int32>(Survey->Sweeps().size()), 1);
@@ -182,9 +187,9 @@ void FFSSurveyStationSpec::Define()
 		ReadyToSweep();
 		Station->mHasPower = false;
 		FFSSpecPurse Payer;
-		Payer.Power.BlueSlugs = 1;
+		Payer.ShardCount = 1;
 		TestTrue(TEXT("no power"), Station->Sweep({SweptIron}, Payer).Result == Application::SweepResult::NoPower);
-		TestEqual(TEXT("slug kept"), Payer.Power.BlueSlugs, 1);
+		TestEqual(TEXT("shard kept"), Payer.ShardCount, 1);
 	});
 
 	It("charts a tile for coupons the payer carries", [this]()

@@ -148,6 +148,7 @@ TSharedRef<SWidget> SFSPaymentDialog::MakeLine(const FFSPaymentLine& Line)
 		return FSlateColor(Short.Get(false) ? FSUiStyle::Warning : Paid.Get(false) ? FSUiStyle::Phosphor : FSUiStyle::Dim);
 	});
 	const TAttribute<int32> Carried = Line.Carried;
+	const TAttribute<FText> CarriedText = Line.CarriedText;
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 8.f, 0.f)
 		[
@@ -176,7 +177,10 @@ TSharedRef<SWidget> SFSPaymentDialog::MakeLine(const FFSPaymentLine& Line)
 			SNew(SBox).WidthOverride(CarriedColumnWidth).HAlign(HAlign_Right)
 			[
 				SNew(STextBlock)
-				.Text_Lambda([Carried]() { return FText::AsNumber(Carried.Get(0)); })
+				.Text_Lambda([Carried, CarriedText]()
+				{
+					return CarriedText.IsSet() ? CarriedText.Get() : FText::AsNumber(Carried.Get(0));
+				})
 				.Font(FSUiStyle::Font(11, true))
 				.ColorAndOpacity(Color)
 			]

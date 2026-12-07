@@ -13,8 +13,8 @@ class FFSMapState;
 class SVerticalBox;
 
 // The station's link to Field Architect: the Print tray, the print's Flowsheet with its Source
-// nodes, and pinning the selected node to the selected Source node. Without Field Architect it
-// only says so.
+// nodes, and pinning the selected node to the selected Source node. Hidden without Field
+// Architect installed and enabled.
 class SFSFlowsheetPanel : public SCompoundWidget
 {
 public:
@@ -27,6 +27,9 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+
+	// Collapsed without Field Architect.
+	EVisibility SectionVisibility() const;
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
 	// What pinning the selected node to the selected Source node would give; unset when either

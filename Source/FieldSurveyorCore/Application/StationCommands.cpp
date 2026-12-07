@@ -31,7 +31,7 @@ namespace FieldSurveyor::Application
     }
 
     SweepResult CheckSweep(const ResourceSet& chosen, const ResourceSet& scannable, const SweepConditions& conditions,
-        const PowerItemCounts& powerItems, double nowSeconds)
+        int powerShards, double nowSeconds)
     {
         if (chosen.empty())
         {
@@ -53,9 +53,9 @@ namespace FieldSurveyor::Application
         {
             return SweepResult::ArmStillTurning;
         }
-        if (!NextPowerItemToSpend(powerItems))
+        if (powerShards < Sweep::PowerShardCost)
         {
-            return SweepResult::NoPowerItem;
+            return SweepResult::NoPowerShard;
         }
         return SweepResult::Started;
     }
@@ -63,18 +63,15 @@ namespace FieldSurveyor::Application
     SweepOutcome StartSweep(const ResourceSet& chosen, const ResourceSet& scannable, const SweepConditions& conditions,
         Purse& credit, double nowSeconds)
     {
-        const PowerItemCounts powerItems = credit.PowerItems();
-        if (const SweepResult check = CheckSweep(chosen, scannable, conditions, powerItems, nowSeconds);
+        if (const SweepResult check = CheckSweep(chosen, scannable, conditions, credit.PowerShards(), nowSeconds);
             check != SweepResult::Started)
         {
             return {check};
         }
-        const PowerItem item = *NextPowerItemToSpend(powerItems);
-        credit.TakePowerItem(item);
+        credit.TakePowerShards(Sweep::PowerShardCost);
         return SweepOutcome{
             .Result = SweepResult::Started,
             .Started = Sweep{.Resources = chosen, .Origin = *conditions.Uplink, .StartSeconds = nowSeconds},
-            .Spent = item,
         };
     }
 }

@@ -1,0 +1,34 @@
+#pragma once
+
+#include "Domain/Node.h"
+#include "Domain/WorldPoint.h"
+
+namespace FieldSurveyor::Domain
+{
+    // How near a player comes to a node to have seen it, across the map (centimetres).
+    inline constexpr double SightRangeCm = 5000.0;
+
+    // Whether a player at the point sees the node: within range of it, or of one of a Resource
+    // Well's satellites.
+    constexpr bool IsInSight(const Node& node, WorldPoint player)
+    {
+        auto near = [player](WorldPoint at)
+        {
+            const double dx = at.X - player.X;
+            const double dy = at.Y - player.Y;
+            return dx * dx + dy * dy <= SightRangeCm * SightRangeCm;
+        };
+        if (near(node.Location))
+        {
+            return true;
+        }
+        for (const WellSatellite& satellite : node.Satellites)
+        {
+            if (near(satellite.Location))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}

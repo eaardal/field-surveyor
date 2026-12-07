@@ -7,10 +7,18 @@ namespace FieldSurveyor::Domain
     MarkerVisibility VisibilityOf(const Node& node, const SurveyGrid& grid, const ChartedTiles& charted,
         const ResourceSet& scannable, std::span<const Sweep> sweeps, double nowSeconds)
     {
+        if (node.Claimed)
+        {
+            return MarkerVisibility{.Reason = MarkerReason::Claimed, .Brightness = 1.0};
+        }
         const std::optional<Tile> tile = grid.TileAt(node.Location);
         if (tile && charted.IsCharted(*tile) && scannable.contains(node.Resource))
         {
-            return MarkerVisibility{.Charted = true, .Brightness = 1.0};
+            return MarkerVisibility{.Reason = MarkerReason::Charted, .Brightness = 1.0};
+        }
+        if (node.Seen)
+        {
+            return MarkerVisibility{.Reason = MarkerReason::Seen, .Brightness = 1.0};
         }
 
         double brightness = 0.0;
@@ -21,6 +29,7 @@ namespace FieldSurveyor::Domain
                 brightness = std::max(brightness, sweep.BlipBrightness(node.Location, nowSeconds));
             }
         }
-        return MarkerVisibility{.Charted = false, .Brightness = brightness};
+        return MarkerVisibility{.Reason = brightness > 0.0 ? MarkerReason::Blip : MarkerReason::Hidden,
+            .Brightness = brightness};
     }
 }

@@ -196,6 +196,36 @@ Domain::Purity FFSWorldReader::PurityOf(EResourcePurity Purity)
 	}
 }
 
+std::vector<Domain::NodeId> FFSWorldReader::ShownOnGameMap(const UWorld* World)
+{
+	std::vector<Domain::NodeId> Shown;
+	if (!World)
+	{
+		return Shown;
+	}
+	for (TActorIterator<AFGResourceNodeBase> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		// The fields the game counts its map's reveals in: this machine's scanner pings, and the
+		// Radar Towers' (replicated).
+		const AFGResourceNodeBase* Base = *It;
+		if (Base->mLocalMapReveals <= 0 && Base->mServerMapReveals <= 0)
+		{
+			continue;
+		}
+		if (const AFGResourceNodeFrackingSatellite* Satellite = Cast<AFGResourceNodeFrackingSatellite>(Base))
+		{
+			const AFGResourceNodeFrackingCore* Core = const_cast<AFGResourceNodeFrackingSatellite*>(Satellite)->GetCore().Get();
+			if (Core)
+			{
+				Shown.push_back(IdOf(Core));
+			}
+			continue;
+		}
+		Shown.push_back(IdOf(Base));
+	}
+	return Shown;
+}
+
 bool FFSWorldReader::IsClaimed(const AFGResourceNodeBase* Node)
 {
 	if (!Node)

@@ -247,6 +247,52 @@ void FFSSurveyMapSpec::Define()
 			Station->SetPrint(FInventoryItem());
 		});
 
+		It("hides the Flowsheet section without Field Architect", [this]()
+		{
+			// The starter project has no Field Architect.
+			const TSharedPtr<FFSMapState> State = MakeShared<FFSMapState>(true);
+			const TSharedRef<SFSFlowsheetPanel> Panel = SNew(SFSFlowsheetPanel).State(State).Station(Station);
+			TestFalse(TEXT("no Field Architect"), State->HasFieldArchitect());
+			TestTrue(TEXT("hidden"), Panel->SectionVisibility() == EVisibility::Collapsed);
+		});
+
+		It("is off without power, saying so, and closes its dialogs when the power goes", [this]()
+		{
+			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);
+			Station->mHasPower = false;
+			TestFalse(TEXT("off"), Screen->IsPowered());
+			Station->mHasPower = true;
+			TestTrue(TEXT("on"), Screen->IsPowered());
+			Screen->MapState()->SelectedTile = Domain::Tile::At(1, 1);
+			Screen->OpenChartPayment();
+			TestTrue(TEXT("dialog open"), Screen->Payment().IsValid());
+			Station->mHasPower = false;
+			Screen->Tick(FGeometry(), 0.0, 0.1f);
+			TestFalse(TEXT("dialog closed with the power"), Screen->Payment().IsValid());
+		});
+
+		It("ticks the resources it sweeps for on in the map's list", [this]()
+		{
+			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
+			Carried->ShardCount = 1;
+			Survey->UseScannable(Domain::ResourceSet{MappedIron});
+			World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
+			Station->mHasPower = true;
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);
+			Screen->Map()->Refresh(10.f);
+			Screen->MapState()->Filter.Hidden = {MappedIron};
+			Screen->MapState()->SweepChoice = {MappedIron};
+			Screen->OpenSweepPayment();
+			if (!TestTrue(TEXT("dialog open"), Screen->Payment().IsValid()))
+			{
+				return;
+			}
+			TestTrue(TEXT("a shard pays"), Screen->Payment()->CanPay());
+			Screen->Payment()->Pay();
+			TestFalse(TEXT("iron ticked on"), Screen->MapState()->Filter.Hidden.contains(MappedIron));
+		});
+
 		It("opens a payment dialog for charting, paid from what the player carries", [this]()
 		{
 			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
@@ -282,7 +328,7 @@ void FFSSurveyMapSpec::Define()
 			World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
 			Station->mHasPower = true;
 			Screen->Map()->Refresh(10.f);
-			TestTrue(TEXT("no power item"), Screen->CheckSweep() == Application::SweepResult::NoPowerItem);
+			TestTrue(TEXT("no power shard"), Screen->CheckSweep() == Application::SweepResult::NoPowerShard);
 			TestTrue(TEXT("the dialog shows what is missing"), Screen->CanOpenSweep());
 			Screen->OpenSweepPayment();
 			if (!TestTrue(TEXT("dialog open"), Screen->Payment().IsValid()))
@@ -290,7 +336,7 @@ void FFSSurveyMapSpec::Define()
 				return;
 			}
 			TestFalse(TEXT("cannot pay"), Screen->Payment()->CanPay());
-			Carried->Power.PowerShards = 1;
+			Carried->ShardCount = 1;
 			TestTrue(TEXT("a shard pays"), Screen->Payment()->CanPay());
 		});
 	});

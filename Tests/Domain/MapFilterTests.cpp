@@ -24,9 +24,9 @@ namespace
         return board;
     }
 
-    const MarkerVisibility Charted{.Charted = true, .Brightness = 1.0};
-    const MarkerVisibility Hidden{.Charted = false, .Brightness = 0.0};
-    const MarkerVisibility Blip{.Charted = false, .Brightness = 0.5};
+    const MarkerVisibility Charted{.Reason = MarkerReason::Charted, .Brightness = 1.0};
+    const MarkerVisibility Hidden{.Reason = MarkerReason::Hidden, .Brightness = 0.0};
+    const MarkerVisibility Blip{.Reason = MarkerReason::Blip, .Brightness = 0.5};
 }
 
 TEST_CASE("The map shows every node until filtered", "[MapFilter]")

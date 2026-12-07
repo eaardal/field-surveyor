@@ -28,6 +28,10 @@
 // It also reads the world for the screens: the nodes (with the server's claimed state, which it
 // replicates as one bit per node, since far nodes do not replicate to clients), the map's grid,
 // the uplink and what the player can sweep for.
+//
+// And it keeps, with the save, the nodes players have seen: come within Domain::SightRangeCm of,
+// or seen on the game's own map (a Resource Scanner's ping, a Radar Tower's reach). The Survey Map
+// shows those wherever they are. It replicates them as one bit per node, as the claimed state.
 UCLASS()
 class FIELDSURVEYOR_API AFSSurveySubsystem : public AModSubsystem, public IFGSaveInterface
 {
@@ -53,6 +57,18 @@ public:
 	const std::vector<FieldSurveyor::Domain::Node>& Nodes();
 	// Reads them again: claimed state changes as players build extractors.
 	void RefreshNodes();
+
+	// --- The nodes players have seen, on the server
+
+	// Every second: the nodes near each player, and the ones the game's map shows. On a client, it
+	// asks the server to keep the ones its own scanner pinged (through UFSSurveyRemote).
+	void LookAround();
+	// Keeps the nodes in sight of a player at the point (Domain::IsInSight), and tells the clients.
+	// True when one was new.
+	bool SeeNear(FieldSurveyor::Domain::WorldPoint Player);
+	// Keeps these nodes as seen, those that are nodes the survey knows. True when one was new.
+	bool SeeNodes(const std::vector<FieldSurveyor::Domain::NodeId>& Nodes);
+	bool HasSeen(const FieldSurveyor::Domain::NodeId& Node) const;
 
 	FieldSurveyor::Domain::SurveyGrid Grid();
 	std::optional<FieldSurveyor::Domain::WorldPoint> Uplink() const;
@@ -115,7 +131,7 @@ private:
 	UFUNCTION()
 	void OnRep_Sweeps();
 	UFUNCTION()
-	void OnRep_Claimed();
+	void OnRep_NodeStates();
 
 	// After a pin change on the server: the records for the save and the clients.
 	void WritePins();
@@ -134,9 +150,13 @@ public:
 private:
 	// On the server: the host's settings into the replicated fields.
 	void ReadSettings();
-	void PublishClaimed();
-	// On a client: the server's claimed state over the nodes read here.
-	void ApplyClaimed();
+	// The claimed and seen states, as bits for the clients.
+	void PublishNodeStates();
+	// On a client: the server's claimed and seen states over the nodes read here.
+	void ApplyNodeStates();
+	// On the server: the saved seen nodes into the lookup and the nodes read.
+	void LoadSeen();
+	bool MarkSeen(size_t Index);
 
 	UPROPERTY(SaveGame, ReplicatedUsing = OnRep_Charted)
 	int64 mChartedTiles = 0;
@@ -153,10 +173,16 @@ private:
 
 	// One bit per node in id order, and how many nodes the server read (a client uses the bits
 	// only when it reads as many).
-	UPROPERTY(ReplicatedUsing = OnRep_Claimed)
+	UPROPERTY(ReplicatedUsing = OnRep_NodeStates)
 	TArray<uint8> mClaimedBits;
+	UPROPERTY(ReplicatedUsing = OnRep_NodeStates)
+	TArray<uint8> mSeenBits;
 	UPROPERTY(Replicated)
-	int32 mClaimedNodeCount = 0;
+	int32 mNodeCount = 0;
+
+	// The nodes players have seen, by path, for the save.
+	UPROPERTY(SaveGame)
+	TArray<FString> mSeenNodes;
 
 	// The host's most a tile costs (UFSModConfiguration), so every player sees what charting costs.
 	UPROPERTY(Replicated)
@@ -166,5 +192,9 @@ private:
 	std::optional<FieldSurveyor::Domain::ResourceSet> ScannableOverride;
 	std::vector<FieldSurveyor::Domain::Node> NodeCache;
 	bool bNodesRead = false;
+	TSet<FString> SeenLookup;
+	// On a client: the nodes already asked to be kept as seen.
+	TSet<FString> AskedToSee;
 	FTimerHandle Timer;
+	FTimerHandle SightTimer;
 };

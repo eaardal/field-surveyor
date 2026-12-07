@@ -1,5 +1,6 @@
 #include "Survey/FSSurveySubsystem.h"
 
+#include "Domain/Sighting.h"
 #include "Domain/TilePrice.h"
 
 #include "Survey/FSModConfiguration.h"
@@ -9,10 +10,13 @@
 #include "Infrastructure/FSText.h"
 #include "Infrastructure/FSWorldReader.h"
 #include "Subsystem/SubsystemActorManager.h"
+#include "Survey/FSSurveyRemote.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
@@ -23,6 +27,27 @@ using namespace FieldSurveyor;
 namespace
 {
 	constexpr float HousekeepingSeconds = 5.f;
+	// How often it looks for nodes players see: often enough for a player in a vehicle.
+	constexpr float SightSeconds = 1.f;
+
+	TArray<uint8> BitsOf(const std::vector<Domain::Node>& Nodes, bool (*Flag)(const Domain::Node&))
+	{
+		TArray<uint8> Bits;
+		Bits.SetNumZeroed((static_cast<int32>(Nodes.size()) + 7) / 8);
+		for (int32 Index = 0; Index < static_cast<int32>(Nodes.size()); ++Index)
+		{
+			if (Flag(Nodes[Index]))
+			{
+				Bits[Index / 8] |= static_cast<uint8>(1u << (Index % 8));
+			}
+		}
+		return Bits;
+	}
+
+	bool BitOf(const TArray<uint8>& Bits, int32 Index)
+	{
+		return Index / 8 < Bits.Num() && (Bits[Index / 8] & (1u << (Index % 8))) != 0;
+	}
 }
 
 AFSSurveySubsystem::AFSSurveySubsystem()
@@ -57,10 +82,19 @@ void AFSSurveySubsystem::Init()
 	Super::Init();
 	// Records loaded from the save are already set when SML adopts the loaded actor.
 	LoadPins();
+	if (HasAuthority())
+	{
+		LoadSeen();
+	}
 	if (HasAuthority() && GetWorld())
 	{
 		ReadSettings();
 		GetWorld()->GetTimerManager().SetTimer(Timer, this, &AFSSurveySubsystem::Tick5s, HousekeepingSeconds, true);
+	}
+	// On the server, for every player; on a client, for its own scanner's pings.
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().SetTimer(SightTimer, this, &AFSSurveySubsystem::LookAround, SightSeconds, true);
 	}
 }
 
@@ -69,6 +103,7 @@ void AFSSurveySubsystem::EndPlay(const EEndPlayReason::Type Reason)
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(Timer);
+		GetWorld()->GetTimerManager().ClearTimer(SightTimer);
 	}
 	Super::EndPlay(Reason);
 }
@@ -81,13 +116,15 @@ void AFSSurveySubsystem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFSSurveySubsystem, mPinRevision);
 	DOREPLIFETIME(AFSSurveySubsystem, mSweeps);
 	DOREPLIFETIME(AFSSurveySubsystem, mClaimedBits);
-	DOREPLIFETIME(AFSSurveySubsystem, mClaimedNodeCount);
+	DOREPLIFETIME(AFSSurveySubsystem, mSeenBits);
+	DOREPLIFETIME(AFSSurveySubsystem, mNodeCount);
 	DOREPLIFETIME(AFSSurveySubsystem, mTilePrice);
 }
 
 void AFSSurveySubsystem::PostLoadGame_Implementation(int32 SaveVersion, int32 GameVersion)
 {
 	LoadPins();
+	LoadSeen();
 	Changed();
 }
 
@@ -109,9 +146,121 @@ void AFSSurveySubsystem::RefreshNodes()
 {
 	NodeCache = FFSWorldReader::Nodes(GetWorld());
 	bNodesRead = true;
+	if (HasAuthority())
+	{
+		for (Domain::Node& Node : NodeCache)
+		{
+			Node.Seen = SeenLookup.Contains(FSText::From(Node.Id.Value()));
+		}
+	}
+	else
+	{
+		ApplyNodeStates();
+	}
+}
+
+void AFSSurveySubsystem::LoadSeen()
+{
+	SeenLookup = TSet<FString>(mSeenNodes);
+	for (Domain::Node& Node : NodeCache)
+	{
+		Node.Seen = SeenLookup.Contains(FSText::From(Node.Id.Value()));
+	}
+}
+
+bool AFSSurveySubsystem::HasSeen(const Domain::NodeId& Node) const
+{
+	return SeenLookup.Contains(FSText::From(Node.Value()));
+}
+
+bool AFSSurveySubsystem::MarkSeen(size_t Index)
+{
+	Domain::Node& Node = NodeCache[Index];
+	if (Node.Seen)
+	{
+		return false;
+	}
+	Node.Seen = true;
+	const FString Path = FSText::From(Node.Id.Value());
+	SeenLookup.Add(Path);
+	mSeenNodes.Add(Path);
+	return true;
+}
+
+bool AFSSurveySubsystem::SeeNear(Domain::WorldPoint Player)
+{
+	(void)Nodes();
+	bool bNew = false;
+	for (size_t Index = 0; Index < NodeCache.size(); ++Index)
+	{
+		if (!NodeCache[Index].Seen && Domain::IsInSight(NodeCache[Index], Player))
+		{
+			bNew = MarkSeen(Index) || bNew;
+		}
+	}
+	if (bNew)
+	{
+		PublishNodeStates();
+	}
+	return bNew;
+}
+
+bool AFSSurveySubsystem::SeeNodes(const std::vector<Domain::NodeId>& Seen)
+{
+	(void)Nodes();
+	bool bNew = false;
+	for (const Domain::NodeId& Id : Seen)
+	{
+		// The nodes are in id order.
+		const auto Found = std::ranges::lower_bound(NodeCache, Id, {}, &Domain::Node::Id);
+		if (Found != NodeCache.end() && Found->Id == Id)
+		{
+			bNew = MarkSeen(static_cast<size_t>(Found - NodeCache.begin())) || bNew;
+		}
+	}
+	if (bNew)
+	{
+		PublishNodeStates();
+	}
+	return bNew;
+}
+
+void AFSSurveySubsystem::LookAround()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const std::vector<Domain::NodeId> OnGameMap = FFSWorldReader::ShownOnGameMap(World);
 	if (!HasAuthority())
 	{
-		ApplyClaimed();
+		// This player's scanner pings show only here: ask the server to keep them.
+		TArray<FString> Ask;
+		for (const Domain::NodeId& Id : OnGameMap)
+		{
+			const FString Path = FSText::From(Id.Value());
+			const auto Found = std::ranges::lower_bound(Nodes(), Id, {}, &Domain::Node::Id);
+			const bool bSeen = Found != NodeCache.end() && Found->Id == Id && Found->Seen;
+			if (!bSeen && !AskedToSee.Contains(Path))
+			{
+				AskedToSee.Add(Path);
+				Ask.Add(Path);
+			}
+		}
+		if (UFSSurveyRemote* Remote = Ask.Num() > 0 ? UFSSurveyRemote::OfLocalPlayer(this) : nullptr)
+		{
+			Remote->ServerSeeNodes(Ask);
+		}
+		return;
+	}
+	(void)SeeNodes(OnGameMap);
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (const APawn* Pawn = It->IsValid() ? (*It)->GetPawn() : nullptr)
+		{
+			(void)SeeNear(FFSWorldReader::PointOf(Pawn->GetActorLocation()));
+		}
 	}
 }
 
@@ -374,9 +523,9 @@ void AFSSurveySubsystem::OnRep_Sweeps()
 	OnChanged.Broadcast();
 }
 
-void AFSSurveySubsystem::OnRep_Claimed()
+void AFSSurveySubsystem::OnRep_NodeStates()
 {
-	ApplyClaimed();
+	ApplyNodeStates();
 }
 
 void AFSSurveySubsystem::Tick5s()
@@ -393,39 +542,34 @@ void AFSSurveySubsystem::Tick5s()
 	{
 		Changed();
 	}
-	PublishClaimed();
+	RefreshNodes();
+	PublishNodeStates();
 }
 
-void AFSSurveySubsystem::PublishClaimed()
+void AFSSurveySubsystem::PublishNodeStates()
 {
-	RefreshNodes();
-	TArray<uint8> Bits;
-	Bits.SetNumZeroed((static_cast<int32>(NodeCache.size()) + 7) / 8);
-	for (int32 Index = 0; Index < static_cast<int32>(NodeCache.size()); ++Index)
+	(void)Nodes();
+	TArray<uint8> Claimed = BitsOf(NodeCache, [](const Domain::Node& Node) { return Node.Claimed; });
+	TArray<uint8> Seen = BitsOf(NodeCache, [](const Domain::Node& Node) { return Node.Seen; });
+	if (Claimed != mClaimedBits || Seen != mSeenBits || mNodeCount != static_cast<int32>(NodeCache.size()))
 	{
-		if (NodeCache[Index].Claimed)
-		{
-			Bits[Index / 8] |= static_cast<uint8>(1u << (Index % 8));
-		}
-	}
-	if (Bits != mClaimedBits || mClaimedNodeCount != static_cast<int32>(NodeCache.size()))
-	{
-		mClaimedBits = MoveTemp(Bits);
-		mClaimedNodeCount = static_cast<int32>(NodeCache.size());
+		mClaimedBits = MoveTemp(Claimed);
+		mSeenBits = MoveTemp(Seen);
+		mNodeCount = static_cast<int32>(NodeCache.size());
 		Changed();
 	}
 }
 
-void AFSSurveySubsystem::ApplyClaimed()
+void AFSSurveySubsystem::ApplyNodeStates()
 {
-	if (!bNodesRead || mClaimedNodeCount != static_cast<int32>(NodeCache.size()) ||
-	    mClaimedBits.Num() * 8 < mClaimedNodeCount)
+	if (!bNodesRead || mNodeCount != static_cast<int32>(NodeCache.size()) || mClaimedBits.Num() * 8 < mNodeCount)
 	{
 		return;
 	}
-	for (int32 Index = 0; Index < mClaimedNodeCount; ++Index)
+	for (int32 Index = 0; Index < mNodeCount; ++Index)
 	{
-		NodeCache[Index].Claimed = (mClaimedBits[Index / 8] & (1u << (Index % 8))) != 0;
+		NodeCache[Index].Claimed = BitOf(mClaimedBits, Index);
+		NodeCache[Index].Seen = BitOf(mSeenBits, Index);
 	}
 	OnChanged.Broadcast();
 }

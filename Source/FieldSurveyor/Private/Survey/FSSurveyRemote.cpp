@@ -94,3 +94,19 @@ void UFSSurveyRemote::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UFSSurveyRemote, Dummy);
 }
+
+void UFSSurveyRemote::ServerSeeNodes_Implementation(const TArray<FString>& Nodes)
+{
+	AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	if (!Survey)
+	{
+		return;
+	}
+	std::vector<Domain::NodeId> Seen;
+	Seen.reserve(Nodes.Num());
+	for (const FString& Node : Nodes)
+	{
+		Seen.push_back(Domain::NodeId{FSText::ToStd(Node)});
+	}
+	(void)Survey->SeeNodes(Seen);
+}

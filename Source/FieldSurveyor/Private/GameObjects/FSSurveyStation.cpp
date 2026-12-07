@@ -41,8 +41,8 @@ namespace
 	const TCHAR* const CylinderPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	const TCHAR* const SpherePath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
 
-	// The cabinet, in cm: its screen faces -X, where the player stands; the power socket is at the
-	// back. These mirror the art's numbers (blender_build.py's "C++" marks), which it builds at
+	// The cabinet, in cm: its screen faces -X, where the player stands; the power socket is on the
+	// roof, at the back. These mirror the art's numbers (blender_build.py's "C++" marks), which it builds at
 	// two thirds of these and scales by ArtScale.
 	constexpr double ArtScale = 1.5;
 	const FVector CabinetSize(120.0, 200.0, 285.0);
@@ -51,11 +51,12 @@ namespace
 	constexpr double DishDiameter = 64.0 * ArtScale;
 	// The dish's turntable, on the mast on top (DISH_PIVOT).
 	const FVector DishPivotAt(0.0, 0.0, 202.0 * ArtScale);
-	// Where power wires attach, the connector's tip (POWER_SOCKET).
-	const FVector PowerSocket(47.6 * ArtScale, 0.0, 60.0 * ArtScale);
-	// The control board juts out to -83 at the front, the connector to 72 at the back; the dish
+	// Where power wires attach, the tip of the connector on the roof (POWER_SOCKET): up, so the
+	// station can stand with its back to a wall.
+	const FVector PowerSocket(35.0 * ArtScale, 0.0, 201.5 * ArtScale);
+	// The control board juts out to -83 at the front, the back panels' bolts to 63; the dish
 	// reaches 83 above its pivot, past the whip antennas.
-	const FBox ClearanceBox(FVector(-83.0, -101.0, 0.0), FVector(72.0, 101.0, 386.0));
+	const FBox ClearanceBox(FVector(-83.0, -101.0, 0.0), FVector(63.0, 101.0, 386.0));
 
 	// The control board's slope, from the screen's foot down to its front edge (slope()), and the
 	// tile lamps on it (TILE_LAMPS): GridPitch apart, GridRise above the slope.

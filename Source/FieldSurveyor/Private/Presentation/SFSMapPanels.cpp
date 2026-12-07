@@ -183,9 +183,10 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 		[
-			FSUi::Note(LOCTEXT("MapHint", "Counts are of the nodes the map shows: on charted tiles, and lit by a sweep. "
+			FSUi::Note(LOCTEXT("MapHint", "Counts are of the nodes the map shows: on charted tiles, ones you have been "
+			                              "near or seen on the game's map, ones you have built on, and ones lit by a sweep. "
 			                              "Untick I, N or P to hide impure, normal or pure nodes. "
-			                              "Hollow markers are unclaimed, solid ones claimed; Resource Wells are square."))
+			                              "Claimed markers are muted, with a check; Resource Wells are square."))
 		]
 	];
 }

@@ -31,16 +31,20 @@ namespace
 	}
 }
 
+EVisibility SFSFlowsheetPanel::SectionVisibility() const
+{
+	// Only with Field Architect installed and enabled: without it, there are no prints for the tray.
+	return State && State->HasFieldArchitect() ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
 void SFSFlowsheetPanel::Construct(const FArguments& InArgs)
 {
 	State = InArgs._State;
 	Station = InArgs._Station;
 	Player = InArgs._Player;
 	OnInsertPrint = InArgs._OnInsertPrint;
-	TSharedPtr<FFSMapState> Shared = State;
 
-	auto Installed = [Shared]() { return Shared->HasFieldArchitect() ? EVisibility::Visible : EVisibility::Collapsed; };
-	auto NotInstalled = [Shared]() { return Shared->HasFieldArchitect() ? EVisibility::Collapsed : EVisibility::Visible; };
+	SetVisibility(TAttribute<EVisibility>::CreateSP(this, &SFSFlowsheetPanel::SectionVisibility));
 
 	ChildSlot
 	[
@@ -51,17 +55,7 @@ void SFSFlowsheetPanel::Construct(const FArguments& InArgs)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 		[
-			SNew(SBox)
-			.Visibility_Lambda(NotInstalled)
-			[
-				FSUi::Note(LOCTEXT("NoFieldArchitect", "With Field Architect installed, put a Flowsheet Print in the tray "
-				                                       "to pin nodes to its Source nodes."))
-			]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
-		[
 			SNew(SVerticalBox)
-			.Visibility_Lambda(Installed)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(STextBlock)

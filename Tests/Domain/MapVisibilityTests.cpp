@@ -40,7 +40,7 @@ namespace
 TEST_CASE("A node on a charted tile shows at full brightness without a sweep", "[MapVisibility]")
 {
     const MarkerVisibility shown = VisibilityOf(IronNodeAt({50.0, 50.0}), SmallGrid(), ChartedTopLeft(), {Iron}, {}, 0.0);
-    CHECK(shown.Charted);
+    CHECK(shown.Reason == MarkerReason::Charted);
     CHECK(shown.Brightness == 1.0);
     CHECK(shown.IsVisible());
 }
@@ -58,7 +58,7 @@ TEST_CASE("A node on a charted tile stays hidden while its resource cannot be sc
 TEST_CASE("A node on an uncharted tile is hidden without a sweep", "[MapVisibility]")
 {
     const MarkerVisibility hidden = VisibilityOf(IronNodeAt({550.0, 50.0}), SmallGrid(), ChartedTopLeft(), {Iron}, {}, 0.0);
-    CHECK_FALSE(hidden.Charted);
+    CHECK(hidden.Reason == MarkerReason::Hidden);
     CHECK_FALSE(hidden.IsVisible());
 }
 
@@ -69,7 +69,7 @@ TEST_CASE("A node on an uncharted tile shows as a blip of a sweep for its resour
     const Node node = IronNodeAt({550.0, 300.0});
     CHECK_FALSE(VisibilityOf(node, SmallGrid(), {}, {Iron}, sweeps, 2.0).IsVisible());
     const MarkerVisibility blip = VisibilityOf(node, SmallGrid(), {}, {Iron}, sweeps, 3.0);
-    CHECK_FALSE(blip.Charted);
+    CHECK(blip.Reason == MarkerReason::Blip);
     CHECK(blip.Brightness == 1.0);
     CHECK_FALSE(VisibilityOf(node, SmallGrid(), {}, {Iron}, sweeps, 40.0).IsVisible());
 }
@@ -95,3 +95,26 @@ TEST_CASE("A node off the grid shows only as a blip", "[MapVisibility]")
     CHECK_FALSE(VisibilityOf(node, SmallGrid(), ChartedTiles::FromMask(~0ULL), {Iron}, {}, 3.0).IsVisible());
     CHECK(VisibilityOf(node, SmallGrid(), {}, {Iron}, sweeps, 3.0).IsVisible());
 }
+
+TEST_CASE("A node a player has seen shows for good, charted or not, scannable or not", "[MapVisibility]")
+{
+    Node node = IronNodeAt({550.0, 50.0});
+    node.Seen = true;
+    const MarkerVisibility seen = VisibilityOf(node, SmallGrid(), {}, {}, {}, 0.0);
+    CHECK(seen.Reason == MarkerReason::Seen);
+    CHECK(seen.Brightness == 1.0);
+}
+
+TEST_CASE("A claimed node shows for good, charted or not", "[MapVisibility]")
+{
+    Node node = IronNodeAt({550.0, 50.0});
+    node.Claimed = true;
+    const MarkerVisibility claimed = VisibilityOf(node, SmallGrid(), {}, {}, {}, 0.0);
+    CHECK(claimed.Reason == MarkerReason::Claimed);
+    CHECK(claimed.Brightness == 1.0);
+
+    node.Location = {50.0, 50.0};
+    node.Seen = true;
+    CHECK(VisibilityOf(node, SmallGrid(), ChartedTopLeft(), {Iron}, {}, 0.0).Reason == MarkerReason::Claimed);
+}
+

@@ -2,8 +2,6 @@
 
 #include "Application/Purse.h"
 
-#include <vector>
-
 namespace FieldSurveyor::Tests
 {
     // A purse as plain counts, recording what was taken.
@@ -11,25 +9,19 @@ namespace FieldSurveyor::Tests
     {
     public:
         int CouponCount = 0;
-        Domain::PowerItemCounts Power;
-        std::vector<Domain::PowerItem> PowerItemsTaken;
+        int ShardCount = 0;
+        int ShardsTaken = 0;
 
         int Coupons() const override { return CouponCount; }
 
         void TakeCoupons(int count) override { CouponCount -= count; }
 
-        Domain::PowerItemCounts PowerItems() const override { return Power; }
+        int PowerShards() const override { return ShardCount; }
 
-        void TakePowerItem(Domain::PowerItem item) override
+        void TakePowerShards(int count) override
         {
-            PowerItemsTaken.push_back(item);
-            switch (item)
-            {
-            case Domain::PowerItem::BlueSlug: --Power.BlueSlugs; break;
-            case Domain::PowerItem::PowerShard: --Power.PowerShards; break;
-            case Domain::PowerItem::YellowSlug: --Power.YellowSlugs; break;
-            case Domain::PowerItem::PurpleSlug: --Power.PurpleSlugs; break;
-            }
+            ShardCount -= count;
+            ShardsTaken += count;
         }
     };
 }

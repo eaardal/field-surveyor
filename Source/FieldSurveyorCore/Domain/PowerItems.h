@@ -1,10 +1,10 @@
 #pragma once
 
-#include <optional>
-
 namespace FieldSurveyor::Domain
 {
-    // What a sweep can spend, in the order it spends them: the least valuable first.
+    // The power items an earlier version kept in a station as credit for sweeps; a station still
+    // holding some hands them back from its screen. Sweeps now cost Power Shards
+    // (Sweep::PowerShardCost) from what the player carries.
     enum class PowerItem
     {
         BlueSlug,
@@ -35,17 +35,4 @@ namespace FieldSurveyor::Domain
 
         constexpr int Total() const { return BlueSlugs + PowerShards + YellowSlugs + PurpleSlugs; }
     };
-
-    // Empty when there is nothing a sweep can spend.
-    constexpr std::optional<PowerItem> NextPowerItemToSpend(const PowerItemCounts& contents)
-    {
-        for (const PowerItem item : {PowerItem::BlueSlug, PowerItem::PowerShard, PowerItem::YellowSlug, PowerItem::PurpleSlug})
-        {
-            if (contents.CountOf(item) > 0)
-            {
-                return item;
-            }
-        }
-        return std::nullopt;
-    }
 }

@@ -183,9 +183,12 @@ bump, and readers ignore fields they do not know.
 
 ## Checklist for Field Architect
 
-- [ ] `DescribeFlowsheet` on `AFAFlowsheetSubsystem`, with the JSON above.
-- [ ] `"missing"` only for a Flowsheet known to be deleted. `"unavailable"` while not loaded.
-- [ ] Source node ids that stay the same across saves and edits.
-- [ ] A spec calling `DescribeFlowsheet` through reflection, the way Field Surveyor does.
+Field Architect 0.1.20 (its commit 79d76b3) built the first five; its specs are
+`FieldArchitect.FieldSurveyorLink`.
+
+- [x] `DescribeFlowsheet` on `AFAFlowsheetSubsystem`, with the JSON above.
+- [x] `"missing"` only for a Flowsheet known to be deleted. `"unavailable"` while not loaded.
+- [x] Source node ids that stay the same across saves and edits.
+- [x] A spec calling `DescribeFlowsheet` through reflection, the way Field Surveyor does.
+- [x] Keep `FAFlowsheetPrintDescriptor`'s class path and the print state's `Flowsheet` field.
 - [ ] Optional: read `PinsForFlowsheet` and show pins, and purity mismatches, on Source nodes.
-- [ ] Keep `FAFlowsheetPrintDescriptor`'s class path and the print state's `Flowsheet` field.

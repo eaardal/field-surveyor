@@ -17,6 +17,8 @@ namespace FieldSurveyor::Domain
         static constexpr double BlipSeconds = 30.0;
         // A blip holds full brightness, then fades over the last seconds of its life.
         static constexpr double BlipFadeSeconds = 5.0;
+        // What a sweep costs the player who starts it.
+        static constexpr int PowerShardCost = 1;
 
         ResourceSet Resources;
         // The Space Elevator's position: the arm's centre.
