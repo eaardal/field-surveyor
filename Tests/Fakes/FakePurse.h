@@ -1,24 +1,24 @@
 #pragma once
 
-#include "Application/StationCredit.h"
+#include "Application/Purse.h"
 
 #include <vector>
 
 namespace FieldSurveyor::Tests
 {
-    // A station's slots as plain counts, recording what was taken.
-    class FakeStationCredit final : public Application::StationCredit
+    // A purse as plain counts, recording what was taken.
+    class FakePurse final : public Application::Purse
     {
     public:
         int CouponCount = 0;
-        Domain::PowerSlotContents Power;
+        Domain::PowerItemCounts Power;
         std::vector<Domain::PowerItem> PowerItemsTaken;
 
         int Coupons() const override { return CouponCount; }
 
         void TakeCoupons(int count) override { CouponCount -= count; }
 
-        Domain::PowerSlotContents PowerItems() const override { return Power; }
+        Domain::PowerItemCounts PowerItems() const override { return Power; }
 
         void TakePowerItem(Domain::PowerItem item) override
         {

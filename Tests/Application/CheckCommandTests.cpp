@@ -16,7 +16,7 @@ namespace
     const ResourceId Iron{"/Script/FactoryGame.Desc_OreIron_C"};
     const ResourceId Uranium{"/Script/FactoryGame.Desc_OreUranium_C"};
     const ResourceSet Scannable{Iron};
-    const PowerSlotContents OneSlug{.BlueSlugs = 1};
+    const PowerItemCounts OneSlug{.BlueSlugs = 1};
 
     SweepConditions Ready()
     {
@@ -31,20 +31,20 @@ TEST_CASE("A sweep checks out when everything is ready", "[CheckSweep]")
 
 TEST_CASE("A sweep check gives the first refusal, in the order a sweep checks them", "[CheckSweep]")
 {
-    CHECK(CheckSweep({}, Scannable, SweepConditions{}, PowerSlotContents{}, 0.0) == SweepResult::NothingChosen);
-    CHECK(CheckSweep({Uranium}, Scannable, SweepConditions{}, PowerSlotContents{}, 0.0) == SweepResult::NotScannable);
-    CHECK(CheckSweep({Iron}, Scannable, SweepConditions{}, PowerSlotContents{}, 0.0) == SweepResult::NoUplink);
+    CHECK(CheckSweep({}, Scannable, SweepConditions{}, PowerItemCounts{}, 0.0) == SweepResult::NothingChosen);
+    CHECK(CheckSweep({Uranium}, Scannable, SweepConditions{}, PowerItemCounts{}, 0.0) == SweepResult::NotScannable);
+    CHECK(CheckSweep({Iron}, Scannable, SweepConditions{}, PowerItemCounts{}, 0.0) == SweepResult::NoUplink);
 
     SweepConditions unpowered = Ready();
     unpowered.HasPower = false;
-    CHECK(CheckSweep({Iron}, Scannable, unpowered, PowerSlotContents{}, 0.0) == SweepResult::NoPower);
+    CHECK(CheckSweep({Iron}, Scannable, unpowered, PowerItemCounts{}, 0.0) == SweepResult::NoPower);
 
     SweepConditions turning = Ready();
     turning.LastSweepStartSeconds = 95.0;
-    CHECK(CheckSweep({Iron}, Scannable, turning, PowerSlotContents{}, 100.0) == SweepResult::ArmStillTurning);
+    CHECK(CheckSweep({Iron}, Scannable, turning, PowerItemCounts{}, 100.0) == SweepResult::ArmStillTurning);
     CHECK(CheckSweep({Iron}, Scannable, turning, OneSlug, 105.0) == SweepResult::Started);
 
-    CHECK(CheckSweep({Iron}, Scannable, Ready(), PowerSlotContents{}, 100.0) == SweepResult::NoPowerItem);
+    CHECK(CheckSweep({Iron}, Scannable, Ready(), PowerItemCounts{}, 100.0) == SweepResult::NoPowerItem);
 }
 
 TEST_CASE("A chart check gives what charting would", "[CheckChart]")

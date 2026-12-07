@@ -9,6 +9,7 @@
 #include "GameObjects/FSContentRegistration.h"
 #include "GameObjects/FSItems.h"
 #include "Engine/StaticMesh.h"
+#include "Tests/FSSpecPurse.h"
 #include "Misc/AutomationTest.h"
 #include "Presentation/FSSurveyStationWidget.h"
 #include "Presentation/SFSSurveyScreen.h"
@@ -80,21 +81,22 @@ void FFSSurveyStationSpec::Define()
 		TestFalse(TEXT("not sweeping yet"), Station->CanProduce_Implementation());
 	});
 
-	It("sweeps from the Space Elevator for one Power Slug, and draws power while the arm turns", [this]()
+	It("sweeps from the Space Elevator for one Power Slug the payer carries, and draws power while the arm turns", [this]()
 	{
 		ReadyToSweep();
-		Station->AddPowerItems(Domain::PowerItem::YellowSlug, 2);
-		Station->AddPowerItems(Domain::PowerItem::BlueSlug, 1);
+		FFSSpecPurse Payer;
+		Payer.Power.YellowSlugs = 2;
+		Payer.Power.BlueSlugs = 1;
 
-		const Application::SweepOutcome Outcome = Station->Sweep({SweptIron});
+		const Application::SweepOutcome Outcome = Station->Sweep({SweptIron}, Payer);
 		TestTrue(TEXT("started"), Outcome.Result == Application::SweepResult::Started);
-		TestEqual(TEXT("the blue slug spent first"), Station->Count(Domain::PowerItem::BlueSlug), 0);
-		TestEqual(TEXT("the yellow ones kept"), Station->Count(Domain::PowerItem::YellowSlug), 2);
+		TestEqual(TEXT("the blue slug spent first"), Payer.Power.BlueSlugs, 0);
+		TestEqual(TEXT("the yellow ones kept"), Payer.Power.YellowSlugs, 2);
 		TestTrue(TEXT("sweeping"), Station->IsSweeping());
 		TestTrue(TEXT("producing, so drawing sweep power"), Station->CanProduce_Implementation());
 		TestEqual(TEXT("the survey tells everyone"), static_cast<int32>(Survey->Sweeps().size()), 1);
 
-		const Application::SweepOutcome Again = Station->Sweep({SweptIron});
+		const Application::SweepOutcome Again = Station->Sweep({SweptIron}, Payer);
 		TestTrue(TEXT("not while the arm turns"), Again.Result == Application::SweepResult::ArmStillTurning);
 	});
 
@@ -102,21 +104,24 @@ void FFSSurveyStationSpec::Define()
 	{
 		ReadyToSweep();
 		Station->mHasPower = false;
-		Station->AddPowerItems(Domain::PowerItem::BlueSlug, 1);
-		TestTrue(TEXT("no power"), Station->Sweep({SweptIron}).Result == Application::SweepResult::NoPower);
-		TestEqual(TEXT("slug kept"), Station->Count(Domain::PowerItem::BlueSlug), 1);
+		FFSSpecPurse Payer;
+		Payer.Power.BlueSlugs = 1;
+		TestTrue(TEXT("no power"), Station->Sweep({SweptIron}, Payer).Result == Application::SweepResult::NoPower);
+		TestEqual(TEXT("slug kept"), Payer.Power.BlueSlugs, 1);
 	});
 
-	It("charts a tile from its Coupon slot", [this]()
+	It("charts a tile for coupons the payer carries", [this]()
 	{
-		Station->AddCoupons(6);
-		TestTrue(TEXT("charted"), Station->Chart(*Domain::Tile::At(4, 1)) == Application::ChartResult::Charted);
-		TestEqual(TEXT("one coupon left"), Station->Coupons(), 1);
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 6;
+		TestTrue(TEXT("charted"), Station->Chart(*Domain::Tile::At(4, 1), Payer) == Application::ChartResult::Charted);
+		TestEqual(TEXT("one coupon left"), Payer.CouponCount, 1);
+		TestEqual(TEXT("nothing kept in the station"), Station->Coupons(), 0);
 		TestTrue(TEXT("charted for the whole save"), Survey->Charted().IsCharted(*Domain::Tile::At(4, 1)));
-		TestTrue(TEXT("not twice"), Station->Chart(*Domain::Tile::At(4, 1)) == Application::ChartResult::AlreadyCharted);
+		TestTrue(TEXT("not twice"), Station->Chart(*Domain::Tile::At(4, 1), Payer) == Application::ChartResult::AlreadyCharted);
 	});
 
-	It("hands its credit back when dismantled", [this]()
+	It("hands credit left from earlier builds back when dismantled", [this]()
 	{
 		Station->AddCoupons(12);
 		Station->AddPowerItems(Domain::PowerItem::PowerShard, 3);

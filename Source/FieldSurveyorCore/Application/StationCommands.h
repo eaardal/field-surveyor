@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Application/StationCredit.h"
+#include "Application/Purse.h"
 #include "Domain/ChartedTiles.h"
 #include "Domain/CoreApi.h"
 #include "Domain/Ids.h"
-#include "Domain/PowerSlot.h"
+#include "Domain/PowerItems.h"
 #include "Domain/Sweep.h"
 #include "Domain/Tile.h"
 #include "Domain/WorldPoint.h"
@@ -20,11 +20,11 @@ namespace FieldSurveyor::Application
         NotEnoughCoupons,
     };
 
-    // Charts the tile for `price` coupons from the station's Coupon slot (the mod setting, 5 by
+    // Charts the tile for `price` coupons from the payer's purse (the mod setting, 5 by
     // default; 0 or below charts for free). Takes nothing unless it charts.
-    FS_CORE_API ChartResult ChartTile(Domain::ChartedTiles& tiles, Domain::Tile tile, StationCredit& credit, int price);
+    FS_CORE_API ChartResult ChartTile(Domain::ChartedTiles& tiles, Domain::Tile tile, Purse& credit, int price);
 
-    // What charting the tile would give, with this many coupons in the slot; changes nothing.
+    // What charting the tile would give, with this many coupons in the purse; changes nothing.
     FS_CORE_API ChartResult CheckChart(const Domain::ChartedTiles& tiles, Domain::Tile tile, int coupons, int price);
 
     // What the station knows when asked to sweep.
@@ -48,7 +48,7 @@ namespace FieldSurveyor::Application
         NoPower,
         // The station's last sweep arm is still turning.
         ArmStillTurning,
-        // The Power slot holds no Power Slug or Power Shard.
+        // The purse holds no Power Slug or Power Shard.
         NoPowerItem,
     };
 
@@ -60,12 +60,12 @@ namespace FieldSurveyor::Application
     };
 
     // Starts a sweep for the chosen resources from the Space Elevator, spending the least valuable
-    // power item in the station's Power slot. Takes nothing when it refuses.
-    // What starting a sweep would give (Started when it would start), with this in the Power slot;
+    // power item in the payer's purse. Takes nothing when it refuses.
+    // What starting a sweep would give (Started when it would start), with these in the purse;
     // changes nothing.
     FS_CORE_API SweepResult CheckSweep(const Domain::ResourceSet& chosen, const Domain::ResourceSet& scannable,
-        const SweepConditions& conditions, const Domain::PowerSlotContents& powerItems, double nowSeconds);
+        const SweepConditions& conditions, const Domain::PowerItemCounts& powerItems, double nowSeconds);
 
     FS_CORE_API SweepOutcome StartSweep(const Domain::ResourceSet& chosen, const Domain::ResourceSet& scannable,
-        const SweepConditions& conditions, StationCredit& credit, double nowSeconds);
+        const SweepConditions& conditions, Purse& credit, double nowSeconds);
 }

@@ -8,6 +8,7 @@
 // is the pattern.
 
 #include "ContentStreaming.h"
+#include "Buildables/FGBuildableSpaceElevator.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameObjects/FSContentRegistration.h"
@@ -25,6 +26,7 @@
 #include "Resources/FGResourceNode.h"
 #include "Slate/WidgetRenderer.h"
 #include "Survey/FSSurveySubsystem.h"
+#include "Tests/FSSpecPurse.h"
 #include "TextureCompiler.h"
 #include "TextureResource.h"
 
@@ -143,12 +145,13 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 		}
 		Survey->UseScannable(Scannable);
 		Survey->RefreshNodes();
-		Station->AddCoupons(20);
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 20;
 		for (const int32 Column : {2, 3})
 		{
 			for (const int32 Row : {2, 3})
 			{
-				(void)Station->Chart(*Domain::Tile::At(Column, Row));
+				(void)Station->Chart(*Domain::Tile::At(Column, Row), Payer);
 			}
 		}
 		return First;
@@ -179,6 +182,32 @@ void FFSShotsSpec::Define()
 			Screen->MapState()->SelectedTile = Domain::Tile::At(2, 2);
 		}
 		FSShots::Shoot(*this, Screen, TEXT("station-selected"));
+	});
+
+	It("payment", [this]()
+	{
+		const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
+		const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);
+		Furnish(*Screen->MapState());
+		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
+		Station->mHasPower = true;
+		Screen->Map()->Refresh(10.f);
+
+		// Charting B2 with 3 coupons: short of the price.
+		Carried->CouponCount = 3;
+		Screen->MapState()->SelectedTile = Domain::Tile::At(1, 1);
+		Screen->OpenChartPayment();
+		FSShots::Shoot(*this, Screen, TEXT("pay-chart-short"));
+		Screen->ClosePayment();
+
+		// A sweep for iron and copper, with a yellow slug and two shards: the shard pays.
+		Carried->Power.YellowSlugs = 1;
+		Carried->Power.PowerShards = 2;
+		Screen->MapState()->SweepChoice = {
+			Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"},
+			Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"}};
+		Screen->OpenSweepPayment();
+		FSShots::Shoot(*this, Screen, TEXT("pay-sweep"));
 	});
 
 	It("tablet", [this]()

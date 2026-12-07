@@ -13,8 +13,8 @@ namespace FieldSurveyor::Domain
         PurpleSlug,
     };
 
-    // What a station's Power slot holds.
-    struct PowerSlotContents
+    // How many of each power item a purse holds.
+    struct PowerItemCounts
     {
         int BlueSlugs = 0;
         int PowerShards = 0;
@@ -36,8 +36,8 @@ namespace FieldSurveyor::Domain
         constexpr int Total() const { return BlueSlugs + PowerShards + YellowSlugs + PurpleSlugs; }
     };
 
-    // Empty when the slot holds nothing a sweep can spend.
-    constexpr std::optional<PowerItem> NextPowerItemToSpend(const PowerSlotContents& contents)
+    // Empty when there is nothing a sweep can spend.
+    constexpr std::optional<PowerItem> NextPowerItemToSpend(const PowerItemCounts& contents)
     {
         for (const PowerItem item : {PowerItem::BlueSlug, PowerItem::PowerShard, PowerItem::YellowSlug, PowerItem::PurpleSlug})
         {

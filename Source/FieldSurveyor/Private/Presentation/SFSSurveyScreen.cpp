@@ -3,6 +3,8 @@
 #include "GameFramework/PlayerController.h"
 #include "GameObjects/FSItems.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSInventoryPurse.h"
+#include "Infrastructure/FSText.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/FSResourceInfo.h"
 #include "Presentation/FSUiStyle.h"
@@ -10,6 +12,7 @@
 #include "Presentation/SFSCrtOverlay.h"
 #include "Presentation/SFSFlowsheetPanel.h"
 #include "Presentation/SFSMapPanels.h"
+#include "Presentation/SFSPaymentDialog.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Survey/FSStationRequests.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -53,6 +56,22 @@ namespace
 		}
 		return FText();
 	}
+
+	// The game's icon for one of the items the station takes.
+	const FSlateBrush* ItemIcon(UClass* Item)
+	{
+		return Item ? FSResourceInfo::Icon(Domain::ResourceId{FSText::ToStd(Item->GetPathName())}) : nullptr;
+	}
+
+	FText ResourceList(const Domain::ResourceSet& Resources)
+	{
+		TArray<FString> Names;
+		for (const Domain::ResourceId& Resource : FSResourceInfo::SortedByName(Resources))
+		{
+			Names.Add(FSResourceInfo::Name(Resource).ToString());
+		}
+		return FText::FromString(FString::Join(Names, TEXT(", ")));
+	}
 }
 
 void SFSSurveyScreen::Construct(const FArguments& InArgs)
@@ -60,6 +79,7 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 	Station = InArgs._Station;
 	Player = InArgs._Player;
 	OnClose = InArgs._OnClose;
+	PurseOverride = InArgs._Purse;
 	State = MakeShared<FFSMapState>(true);
 	const UObject* WorldContext = Player.IsValid() ? static_cast<const UObject*>(Player.Get()) : Station.Get();
 
@@ -101,10 +121,6 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 							[
-								MakeCreditPanel()
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
-							[
 								MakeSweepPanel()
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
@@ -118,10 +134,20 @@ void SFSSurveyScreen::Construct(const FArguments& InArgs)
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 							[
 								SNew(SFSFlowsheetPanel).State(State).Station(Station).Player(Player.Get())
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
+							[
+								MakeLeftCreditPanel()
 							])
 					]
 				]
 			]
+		]
+		// The payment dialog, when one is open.
+		+ SOverlay::Slot()
+		[
+			SAssignNew(PaymentHost, SBox)
+			.Visibility(EVisibility::Collapsed)
 		]
 		+ SOverlay::Slot()
 		[
@@ -161,68 +187,42 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeStatusPanel()
 		];
 }
 
-TSharedRef<SWidget> SFSSurveyScreen::MakeCreditPanel()
+TSharedRef<SWidget> SFSSurveyScreen::MakeLeftCreditPanel()
 {
-	auto CountRow = [this](const FText& Name, TFunction<int32(const AFSSurveyStation&)> Count)
+	auto Held = [this]()
 	{
-		return SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)
-			[
-				SNew(STextBlock).Text(Name).Font(FSUiStyle::Font(11)).ColorAndOpacity(FSUiStyle::Dim)
-			]
-			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				SNew(STextBlock)
-				.Text_Lambda([this, Count]()
-				{
-					const AFSSurveyStation* Held = Station.Get();
-					return FText::AsNumber(Held ? Count(*Held) : 0);
-				})
-				.Font(FSUiStyle::Font(11, true))
-				.ColorAndOpacity(FSUiStyle::Phosphor)
-			];
+		const AFSSurveyStation* Here = Station.Get();
+		return Here ? Here->HeldCredit() : TArray<FItemAmount>();
 	};
-	TSharedRef<SVerticalBox> Panel = SNew(SVerticalBox)
+	return SNew(SVerticalBox)
+		.Visibility_Lambda([Held]() { return Held().Num() > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			FSUi::Heading(LOCTEXT("SlotsHeading", "CREDIT"))
+			FSUi::Heading(LOCTEXT("LeftCreditHeading", "LEFT IN THIS STATION"))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 		[
-			CountRow(LOCTEXT("Coupons", "FICSIT Coupons"), [](const AFSSurveyStation& Held) { return Held.Coupons(); })
-		];
-	for (const Domain::PowerItem Item : FSItems::AllPowerItems)
-	{
-		Panel->AddSlot().AutoHeight().Padding(0.f, 2.f, 0.f, 0.f)
-		[
-			CountRow(PowerItemName(Item), [Item](const AFSSurveyStation& Held) { return Held.Count(Item); })
-		];
-	}
-	Panel->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-	[
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 4.f, 0.f)
-		[
-			FSUi::Button(LOCTEXT("Insert", "Insert"), FOnClicked::CreateLambda([this]()
+			FSUi::Note(TAttribute<FText>::CreateLambda([Held]()
 			{
-				FSStationRequests::InsertCredit(Station.Get(), Player.Get());
-				return FReply::Handled();
-			}))
+				TArray<FString> Parts;
+				for (const FItemAmount& Amount : Held())
+				{
+					Parts.Add(FString::Printf(TEXT("%d %s"), Amount.Amount,
+					                          *FSResourceInfo::Name(Domain::ResourceId{FSText::ToStd(Amount.ItemClass->GetPathName())}).ToString()));
+				}
+				return FText::Format(LOCTEXT("LeftCredit", "An earlier version kept coupons and slugs in the station: {0}. "
+				                                           "Sweeps and charting are now paid from what you carry."),
+				                     FText::FromString(FString::Join(Parts, TEXT(", "))));
+			}), FSlateColor(FSUiStyle::Warning))
 		]
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(4.f, 0.f, 0.f, 0.f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 		[
 			FSUi::Button(LOCTEXT("TakeBack", "Take back"), FOnClicked::CreateLambda([this]()
 			{
 				FSStationRequests::TakeBackCredit(Station.Get(), Player.Get());
 				return FReply::Handled();
 			}))
-		]
-	];
-	Panel->AddSlot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
-	[
-		FSUi::Note(LOCTEXT("SlotsHint", "Insert moves every coupon, Power Slug and Power Shard you carry into the station."))
-	];
-	return Panel;
+		];
 }
 
 TSharedRef<SWidget> SFSSurveyScreen::MakeSweepPanel()
@@ -245,13 +245,13 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeSweepPanel()
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 		[
-			FSUi::Button(LOCTEXT("Sweep", "Sweep"),
+			FSUi::Button(LOCTEXT("Sweep", "Sweep..."),
 			             FOnClicked::CreateLambda([this]()
 			             {
-				             FSStationRequests::Sweep(Station.Get(), Player.Get(), State->SweepChoice);
+				             OpenSweepPayment();
 				             return FReply::Handled();
 			             }),
-			             TAttribute<bool>::CreateLambda([this]() { return CheckSweep() == Application::SweepResult::Started; }))
+			             TAttribute<bool>::CreateSP(this, &SFSSurveyScreen::CanOpenSweep))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
 		[
@@ -320,20 +320,16 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeChartPanel()
 			FSUi::Button(TAttribute<FText>::CreateLambda([this]()
 			             {
 				             return State->SelectedTile
-					             ? FText::Format(LOCTEXT("ChartTile", "Chart {0} for {1} coupons"),
-					                             FText::FromString(FSResourceInfo::TileName(*State->SelectedTile)),
-					                             FText::AsNumber(TilePrice()))
-					             : LOCTEXT("ChartNoTile", "Chart");
+					             ? FText::Format(LOCTEXT("ChartTile", "Chart {0}..."),
+					                             FText::FromString(FSResourceInfo::TileName(*State->SelectedTile)))
+					             : LOCTEXT("ChartNoTile", "Chart...");
 			             }),
 			             FOnClicked::CreateLambda([this]()
 			             {
-				             if (State->SelectedTile)
-				             {
-					             FSStationRequests::Chart(Station.Get(), Player.Get(), *State->SelectedTile);
-				             }
+				             OpenChartPayment();
 				             return FReply::Handled();
 			             }),
-			             TAttribute<bool>::CreateLambda([this]() { return CheckChart() == Application::ChartResult::Charted; }))
+			             TAttribute<bool>::CreateSP(this, &SFSSurveyScreen::CanOpenChart))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
 		[
@@ -354,7 +350,7 @@ Application::SweepResult SFSSurveyScreen::CheckSweep() const
 	{
 		return Application::SweepResult::NoUplink;
 	}
-	return Application::CheckSweep(State->SweepChoice, State->Scannable, Held->SweepConditions(), Held->PowerItems(),
+	return Application::CheckSweep(State->SweepChoice, State->Scannable, Held->SweepConditions(), CarriedPowerItems(),
 	                               State->NowSeconds);
 }
 
@@ -365,7 +361,149 @@ std::optional<Application::ChartResult> SFSSurveyScreen::CheckChart() const
 	{
 		return std::nullopt;
 	}
-	return Application::CheckChart(State->Charted, *State->SelectedTile, Held->Coupons(), TilePrice());
+	return Application::CheckChart(State->Charted, *State->SelectedTile, CarriedCoupons(), TilePrice());
+}
+
+bool SFSSurveyScreen::CanOpenSweep() const
+{
+	const Application::SweepResult Check = CheckSweep();
+	return Check == Application::SweepResult::Started || Check == Application::SweepResult::NoPowerItem;
+}
+
+bool SFSSurveyScreen::CanOpenChart() const
+{
+	const std::optional<Application::ChartResult> Check = CheckChart();
+	return Check == Application::ChartResult::Charted || Check == Application::ChartResult::NotEnoughCoupons;
+}
+
+int32 SFSSurveyScreen::CarriedCoupons() const
+{
+	return PurseOverride ? PurseOverride->Coupons() : FFSInventoryPurse::Of(Player.Get()).Coupons();
+}
+
+Domain::PowerItemCounts SFSSurveyScreen::CarriedPowerItems() const
+{
+	return PurseOverride ? PurseOverride->PowerItems() : FFSInventoryPurse::Of(Player.Get()).PowerItems();
+}
+
+void SFSSurveyScreen::OpenSweepPayment()
+{
+	if (!CanOpenSweep())
+	{
+		return;
+	}
+	const Domain::ResourceSet Chosen = State->SweepChoice;
+	auto CanPay = [this, Chosen]()
+	{
+		const AFSSurveyStation* Held = Station.Get();
+		return Held && Application::CheckSweep(Chosen, State->Scannable, Held->SweepConditions(), CarriedPowerItems(),
+		                                       State->NowSeconds) == Application::SweepResult::Started;
+	};
+	TArray<FFSPaymentLine> Lines;
+	for (const Domain::PowerItem Item : FSItems::AllPowerItems)
+	{
+		auto IsPaid = [this, Item]() { return Domain::NextPowerItemToSpend(CarriedPowerItems()) == Item; };
+		Lines.Add(FFSPaymentLine{
+			.Item = PowerItemName(Item),
+			.Icon = ItemIcon(FSItems::PowerItem(Item)),
+			.Cost = TAttribute<FText>::CreateLambda([IsPaid]() { return IsPaid() ? FText::AsNumber(1) : FText(); }),
+			.Carried = TAttribute<int32>::CreateLambda([this, Item]() { return CarriedPowerItems().CountOf(Item); }),
+			.Paid = TAttribute<bool>::CreateLambda(IsPaid),
+		});
+	}
+	ShowPayment(SNew(SFSPaymentDialog)
+		.Title(LOCTEXT("PaySweepTitle", "PAY TO SWEEP"))
+		.Description(FText::Format(
+			LOCTEXT("PaySweepWhat", "Sweeps the planet from the Space Elevator for {0}. The arm turns for {1} s and draws "
+			                        "{2} MW from the station's power grid; what it finds lights up on the map, then fades."),
+			ResourceList(Chosen), FText::AsNumber(Domain::Sweep::ArmTurnSeconds), FText::AsNumber(AFSSurveyStation::SweepPowerMW)))
+		.CostHeading(LOCTEXT("PaySweepHeading", "ONE OF, THE FIRST YOU CARRY"))
+		.Lines(Lines)
+		.Note_Lambda([this, CanPay]()
+		{
+			if (CanPay())
+			{
+				const std::optional<Domain::PowerItem> Next = Domain::NextPowerItemToSpend(CarriedPowerItems());
+				return Next ? FText::Format(LOCTEXT("PaySweepWith", "Pays with {0} from your inventory."), OnePowerItemName(*Next))
+				            : FText();
+			}
+			return CheckSweep() == Application::SweepResult::NoPowerItem
+				? LOCTEXT("PaySweepNone", "You carry no Power Slug or Power Shard.")
+				: SweepText();
+		})
+		.PayLabel(LOCTEXT("PaySweep", "Pay and sweep"))
+		.CanPay_Lambda(CanPay)
+		.OnPay_Lambda([this, Chosen]()
+		{
+			FSStationRequests::Sweep(Station.Get(), Player.Get(), Chosen);
+			ClosePayment();
+		})
+		.OnCancel(FSimpleDelegate::CreateSP(this, &SFSSurveyScreen::ClosePayment)));
+}
+
+void SFSSurveyScreen::OpenChartPayment()
+{
+	if (!CanOpenChart())
+	{
+		return;
+	}
+	const Domain::Tile Tile = *State->SelectedTile;
+	const int32 Price = FMath::Max(TilePrice(), 0);
+	auto CanPay = [this, Tile, Price]()
+	{
+		return Application::CheckChart(State->Charted, Tile, CarriedCoupons(), Price) == Application::ChartResult::Charted;
+	};
+	const FText TileName = FText::FromString(FSResourceInfo::TileName(Tile));
+	TArray<FFSPaymentLine> Lines;
+	Lines.Add(FFSPaymentLine{
+		.Item = LOCTEXT("PayCoupons", "FICSIT Coupons"),
+		.Icon = ItemIcon(FSItems::Coupon()),
+		.Cost = FText::AsNumber(Price),
+		.Carried = TAttribute<int32>::CreateSP(this, &SFSSurveyScreen::CarriedCoupons),
+		.Paid = TAttribute<bool>::CreateLambda([this, Price]() { return CarriedCoupons() >= Price; }),
+		.Short = TAttribute<bool>::CreateLambda([this, Price]() { return CarriedCoupons() < Price; }),
+	});
+	ShowPayment(SNew(SFSPaymentDialog)
+		.Title(FText::Format(LOCTEXT("PayChartTitle", "PAY TO CHART {0}"), TileName))
+		.Description(FText::Format(
+			LOCTEXT("PayChartWhat", "Charts tile {0} for everyone in this save, for good: its terrain, and every node on it "
+			                        "you can scan for, now and as research brings more."),
+			TileName))
+		.CostHeading(LOCTEXT("PayChartHeading", "ITEM"))
+		.Lines(Lines)
+		.Note_Lambda([this, CanPay, Price]()
+		{
+			if (Price == 0)
+			{
+				return LOCTEXT("PayChartFree", "Charting is free in this save (the host's mod settings).");
+			}
+			return CanPay()
+				? FText::Format(LOCTEXT("PayChartWith", "Pays with {0} FICSIT Coupons from your inventory."), FText::AsNumber(Price))
+				: FText::Format(LOCTEXT("PayChartShort", "You carry {0} of the {1} FICSIT Coupons it costs."),
+				                FText::AsNumber(CarriedCoupons()), FText::AsNumber(Price));
+		})
+		.PayLabel(LOCTEXT("PayChart", "Pay and chart"))
+		.CanPay_Lambda(CanPay)
+		.OnPay_Lambda([this, Tile]()
+		{
+			FSStationRequests::Chart(Station.Get(), Player.Get(), Tile);
+			ClosePayment();
+		})
+		.OnCancel(FSimpleDelegate::CreateSP(this, &SFSSurveyScreen::ClosePayment)));
+}
+
+void SFSSurveyScreen::ShowPayment(const TSharedRef<SFSPaymentDialog>& Dialog)
+{
+	PaymentDialog = Dialog;
+	PaymentHost->SetContent(Dialog);
+	PaymentHost->SetVisibility(EVisibility::Visible);
+}
+
+void SFSSurveyScreen::ClosePayment()
+{
+	PaymentDialog.Reset();
+	PaymentHost->SetContent(SNullWidget::NullWidget);
+	PaymentHost->SetVisibility(EVisibility::Collapsed);
 }
 
 FText SFSSurveyScreen::SweepText() const
@@ -373,19 +511,14 @@ FText SFSSurveyScreen::SweepText() const
 	switch (CheckSweep())
 	{
 	case Application::SweepResult::Started:
-	{
-		const AFSSurveyStation* Held = Station.Get();
-		const std::optional<Domain::PowerItem> Next = Held ? Domain::NextPowerItemToSpend(Held->PowerItems()) : std::nullopt;
-		return Next ? FText::Format(LOCTEXT("SweepCost", "Spends {0} and draws {1} MW for {2} s."), OnePowerItemName(*Next),
-		                            FText::AsNumber(AFSSurveyStation::SweepPowerMW), FText::AsNumber(Domain::Sweep::ArmTurnSeconds))
-		            : FText();
-	}
+		return FText::Format(LOCTEXT("SweepCost", "Costs a Power Slug or Power Shard you carry, and {0} MW for {1} s."),
+		                     FText::AsNumber(AFSSurveyStation::SweepPowerMW), FText::AsNumber(Domain::Sweep::ArmTurnSeconds));
 	case Application::SweepResult::NothingChosen: return LOCTEXT("SweepNothing", "Tick the resources to sweep for.");
 	case Application::SweepResult::NotScannable: return LOCTEXT("SweepNotScannable", "Something ticked cannot be swept for yet.");
 	case Application::SweepResult::NoUplink: return LOCTEXT("SweepNoUplink", "No uplink: build the Space Elevator.");
 	case Application::SweepResult::NoPower: return LOCTEXT("SweepNoPower", "No power: connect the station to a power grid.");
 	case Application::SweepResult::ArmStillTurning: return LOCTEXT("SweepTurning", "Sweeping: the arm is still turning.");
-	case Application::SweepResult::NoPowerItem: return LOCTEXT("SweepNoItem", "Insert a Power Slug or Power Shard to sweep.");
+	case Application::SweepResult::NoPowerItem: return LOCTEXT("SweepNoItem", "Costs a Power Slug or Power Shard: you carry none.");
 	}
 	return FText();
 }
@@ -399,14 +532,13 @@ FText SFSSurveyScreen::ChartText() const
 	}
 	switch (*Check)
 	{
-	case Application::ChartResult::Charted: return LOCTEXT("ChartReady", "Charted for everyone in this save.");
+	case Application::ChartResult::Charted:
+		return FText::Format(LOCTEXT("ChartReady", "Costs {0} FICSIT Coupons; charted for everyone in this save."),
+		                     FText::AsNumber(FMath::Max(TilePrice(), 0)));
 	case Application::ChartResult::AlreadyCharted: return LOCTEXT("ChartDone", "Already charted.");
 	case Application::ChartResult::NotEnoughCoupons:
-	{
-		const AFSSurveyStation* Held = Station.Get();
-		return FText::Format(LOCTEXT("ChartCoupons", "Needs {0} FICSIT Coupons; the station holds {1}."),
-		                     FText::AsNumber(TilePrice()), FText::AsNumber(Held ? Held->Coupons() : 0));
-	}
+		return FText::Format(LOCTEXT("ChartCoupons", "Costs {0} FICSIT Coupons; you carry {1}."),
+		                     FText::AsNumber(TilePrice()), FText::AsNumber(CarriedCoupons()));
 	}
 	return FText();
 }

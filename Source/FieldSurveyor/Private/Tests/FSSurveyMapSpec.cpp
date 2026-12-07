@@ -6,7 +6,9 @@
 #include "Engine/World.h"
 #include "GameObjects/FSContentRegistration.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Tests/FSSpecPurse.h"
 #include "Misc/AutomationTest.h"
+#include "Presentation/SFSPaymentDialog.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Presentation/SFSSurveyScreen.h"
@@ -105,8 +107,9 @@ void FFSSurveyMapSpec::Define()
 			Node->mResourceClassOverride = nullptr;
 			Survey->RefreshNodes();
 			const Domain::Tile Tile = *State->Grid->TileAt(At);
-			Station->AddCoupons(5);
-			(void)Station->Chart(Tile);
+			FFSSpecPurse Payer;
+			Payer.CouponCount = 5;
+			(void)Station->Chart(Tile, Payer);
 			Screen->Map()->Refresh(1.f);
 
 			const FVector2D Local = State->View.ToLocal(State->MapPointOf(At), MapWidget);
@@ -119,6 +122,53 @@ void FFSSurveyMapSpec::Define()
 			State->Filter.Hidden = {MappedIron};
 			Screen->Map()->SelectAt(Local, MapWidget);
 			TestFalse(TEXT("hidden by the filter"), State->SelectedNode.has_value());
+		});
+
+		It("opens a payment dialog for charting, paid from what the player carries", [this]()
+		{
+			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
+			Carried->CouponCount = 3;
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);
+			Screen->MapState()->SelectedTile = Domain::Tile::At(1, 1);
+			TestTrue(TEXT("short of coupons"), Screen->CheckChart() == Application::ChartResult::NotEnoughCoupons);
+			TestTrue(TEXT("the button still opens the dialog"), Screen->CanOpenChart());
+			Screen->OpenChartPayment();
+			if (!TestTrue(TEXT("dialog open"), Screen->Payment().IsValid()))
+			{
+				return;
+			}
+			TestFalse(TEXT("cannot pay with 3 of 5"), Screen->Payment()->CanPay());
+			Carried->CouponCount = 5;
+			TestTrue(TEXT("can pay with 5"), Screen->Payment()->CanPay());
+			Screen->Payment()->Cancel();
+			TestFalse(TEXT("closed"), Screen->Payment().IsValid());
+			TestEqual(TEXT("nothing taken"), Carried->CouponCount, 5);
+
+			Screen->MapState()->SelectedTile.reset();
+			TestFalse(TEXT("no tile, no dialog"), Screen->CanOpenChart());
+		});
+
+		It("opens a payment dialog for a sweep only when nothing but payment is missing", [this]()
+		{
+			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);
+			Screen->Map()->Refresh(1.f);
+			Screen->MapState()->SweepChoice = {MappedIron};
+			TestFalse(TEXT("no uplink: no dialog"), Screen->CanOpenSweep());
+
+			World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
+			Station->mHasPower = true;
+			Screen->Map()->Refresh(10.f);
+			TestTrue(TEXT("no power item"), Screen->CheckSweep() == Application::SweepResult::NoPowerItem);
+			TestTrue(TEXT("the dialog shows what is missing"), Screen->CanOpenSweep());
+			Screen->OpenSweepPayment();
+			if (!TestTrue(TEXT("dialog open"), Screen->Payment().IsValid()))
+			{
+				return;
+			}
+			TestFalse(TEXT("cannot pay"), Screen->Payment()->CanPay());
+			Carried->Power.PowerShards = 1;
+			TestTrue(TEXT("a shard pays"), Screen->Payment()->CanPay());
 		});
 	});
 }

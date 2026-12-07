@@ -30,6 +30,8 @@ namespace FSUiStyle
 	// Scanlines and the tube's dark edge.
 	inline const FLinearColor Scanline(0.f, 0.f, 0.f, 0.22f);
 	inline const FLinearColor Vignette(0.f, 0.f, 0.f, 0.55f);
+	// Behind a dialog: the screen, dimmed.
+	inline const FLinearColor Backdrop(0.f, 0.f, 0.f, 0.62f);
 
 	// Purity, on markers and in counts.
 	inline const FLinearColor Impure = Srgb(0xFF, 0x8A, 0x5C);
@@ -76,6 +78,20 @@ namespace FSUiStyle
 			return Made;
 		}();
 		return Style;
+	}
+
+	// A dialog's panel: the side panels' green-black, outlined in lit phosphor.
+	inline const FSlateBrush& DialogBrush()
+	{
+		static const FSlateBrush Brush = []()
+		{
+			FSlateBrush Made = *Fill();
+			Made.TintColor = FSlateColor(Srgb(0x05, 0x18, 0x0D));
+			Made.DrawAs = ESlateBrushDrawType::RoundedBox;
+			Made.OutlineSettings = FSlateBrushOutlineSettings(Corner * 2.f, FSlateColor(Phosphor), 1.5f);
+			return Made;
+		}();
+		return Brush;
 	}
 
 	inline const FCheckBoxStyle& CheckBox()

@@ -12,6 +12,7 @@
 #include "GameObjects/FSSurveyStation.h"
 #include "GameObjects/FSSurveyTabletDescriptor.h"
 #include "GameObjects/FSSurveyTabletRecipe.h"
+#include "Tests/FSSpecPurse.h"
 #include "Misc/AutomationTest.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/SFSSurveyMap.h"
@@ -108,8 +109,9 @@ void FFSSurveyTabletSpec::Define()
 		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
 		Survey->UseScannable(Domain::ResourceSet{TabletIron});
 		Station->mHasPower = true;
-		Station->AddPowerItems(Domain::PowerItem::BlueSlug, 1);
-		TestTrue(TEXT("swept"), Station->Sweep({TabletIron}).Result == Application::SweepResult::Started);
+		FFSSpecPurse Payer;
+		Payer.Power.BlueSlugs = 1;
+		TestTrue(TEXT("swept"), Station->Sweep({TabletIron}, Payer).Result == Application::SweepResult::Started);
 
 		const TSharedRef<SFSTabletScreen> Tablet = SNew(SFSTabletScreen).WorldContext(Station);
 		const TSharedRef<SFSSurveyScreen> StationScreen = SNew(SFSSurveyScreen).Station(Station);

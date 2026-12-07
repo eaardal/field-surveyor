@@ -177,7 +177,7 @@ void AFSSurveySubsystem::ReadSettings()
 	}
 }
 
-Application::ChartResult AFSSurveySubsystem::ChartTile(Domain::Tile Tile, Application::StationCredit& Credit)
+Application::ChartResult AFSSurveySubsystem::ChartTile(Domain::Tile Tile, Application::Purse& Credit)
 {
 	Domain::ChartedTiles Tiles = Charted();
 	const Application::ChartResult Result = Application::ChartTile(Tiles, Tile, Credit, TilePrice());
@@ -193,7 +193,7 @@ Application::ChartResult AFSSurveySubsystem::ChartTile(Domain::Tile Tile, Applic
 
 Application::SweepOutcome AFSSurveySubsystem::StartSweep(const Domain::ResourceSet& Chosen,
                                                          const Application::SweepConditions& Conditions,
-                                                         Application::StationCredit& Credit)
+                                                         Application::Purse& Credit)
 {
 	Application::SweepOutcome Outcome = Application::StartSweep(Chosen, Scannable(), Conditions, Credit, NowSeconds());
 	if (Outcome.Started)

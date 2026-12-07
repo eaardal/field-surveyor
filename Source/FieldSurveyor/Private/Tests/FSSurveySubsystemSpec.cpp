@@ -7,6 +7,7 @@
 #include "Infrastructure/FSWorldReader.h"
 #include "Misc/AutomationTest.h"
 #include "Resources/FGResourceNode.h"
+#include "Tests/FSSpecPurse.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -14,25 +15,6 @@ using namespace FieldSurveyor;
 
 namespace
 {
-	// A station's slots as counts.
-	class FFSCountingCredit final : public Application::StationCredit
-	{
-	public:
-		int32 CouponCount = 0;
-		Domain::PowerSlotContents Power;
-
-		int Coupons() const override { return CouponCount; }
-		void TakeCoupons(int Count) override { CouponCount -= Count; }
-		Domain::PowerSlotContents PowerItems() const override { return Power; }
-		void TakePowerItem(Domain::PowerItem Item) override
-		{
-			if (Item == Domain::PowerItem::BlueSlug)
-			{
-				--Power.BlueSlugs;
-			}
-		}
-	};
-
 	const Domain::ResourceId Iron{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"};
 	const Domain::NodeId NodeA{"Persistent_Level:PersistentLevel.BP_ResourceNode1"};
 	const Domain::PinTarget PlatesIron{Domain::FlowsheetId{"plates"}, Domain::SourceNodeId{"source-iron"}};
@@ -60,7 +42,7 @@ void FFSSurveySubsystemSpec::Define()
 
 	It("charts a tile for the tile price from the station's Coupon slot", [this]()
 	{
-		FFSCountingCredit Credit;
+		FFSSpecPurse Credit;
 		Credit.CouponCount = 7;
 		TestTrue(TEXT("charted"), Survey->ChartTile(*Domain::Tile::At(2, 3), Credit) == Application::ChartResult::Charted);
 		TestTrue(TEXT("the tile is charted"), Survey->Charted().IsCharted(*Domain::Tile::At(2, 3)));
@@ -70,7 +52,7 @@ void FFSSurveySubsystemSpec::Define()
 
 	It("keeps charted tiles and pins in the records the save keeps", [this]()
 	{
-		FFSCountingCredit Credit;
+		FFSSpecPurse Credit;
 		Credit.CouponCount = 5;
 		(void)Survey->ChartTile(*Domain::Tile::At(0, 0), Credit);
 		TestTrue(TEXT("pinned"), Survey->PinNode(NodeA, PlatesIron) == Domain::PinResult::Pinned);
@@ -106,7 +88,7 @@ void FFSSurveySubsystemSpec::Define()
 	{
 		Survey->UseScannable(Domain::ResourceSet{Iron});
 		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(100.0, 200.0, 0.0)));
-		FFSCountingCredit Credit;
+		FFSSpecPurse Credit;
 		Credit.Power.BlueSlugs = 1;
 		const Application::SweepConditions Conditions{.Uplink = Survey->Uplink(), .HasPower = true};
 
@@ -129,7 +111,7 @@ void FFSSurveySubsystemSpec::Define()
 	It("refuses a sweep for what cannot be swept for, taking nothing", [this]()
 	{
 		Survey->UseScannable(Domain::ResourceSet{});
-		FFSCountingCredit Credit;
+		FFSSpecPurse Credit;
 		Credit.Power.BlueSlugs = 1;
 		const Application::SweepOutcome Outcome =
 			Survey->StartSweep({Iron}, Application::SweepConditions{.Uplink = Domain::WorldPoint{}, .HasPower = true}, Credit);

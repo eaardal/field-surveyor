@@ -3,6 +3,7 @@
 #include "FGCharacterPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSInventoryPurse.h"
 #include "Infrastructure/FSText.h"
 #include "Survey/FSSurveyRemote.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -11,7 +12,7 @@ using namespace FieldSurveyor;
 
 namespace
 {
-	UFGInventoryComponent* InventoryOf(APlayerController* Player)
+	UFGInventoryComponent* InventoryOf(const APlayerController* Player)
 	{
 		AFGCharacterPlayer* Character = Player ? Cast<AFGCharacterPlayer>(Player->GetPawn()) : nullptr;
 		return Character ? Character->GetInventory() : nullptr;
@@ -26,22 +27,6 @@ namespace
 
 namespace FSStationRequests
 {
-	void InsertCredit(AFSSurveyStation* Station, APlayerController* Player)
-	{
-		if (!Station)
-		{
-			return;
-		}
-		if (IsServer(Station))
-		{
-			Station->InsertFrom(InventoryOf(Player));
-		}
-		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
-		{
-			Remote->ServerInsertCredit(Station);
-		}
-	}
-
 	void TakeBackCredit(AFSSurveyStation* Station, APlayerController* Player)
 	{
 		if (!Station)
@@ -66,7 +51,8 @@ namespace FSStationRequests
 		}
 		if (IsServer(Station))
 		{
-			(void)Station->Sweep(Chosen);
+			FFSInventoryPurse Payer = FFSInventoryPurse::Of(Player);
+			(void)Station->Sweep(Chosen, Payer);
 		}
 		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
 		{
@@ -87,7 +73,8 @@ namespace FSStationRequests
 		}
 		if (IsServer(Station))
 		{
-			(void)Station->Chart(Tile);
+			FFSInventoryPurse Payer = FFSInventoryPurse::Of(Player);
+			(void)Station->Chart(Tile, Payer);
 		}
 		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
 		{

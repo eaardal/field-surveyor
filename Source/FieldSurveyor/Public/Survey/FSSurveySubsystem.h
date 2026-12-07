@@ -71,11 +71,11 @@ public:
 	// --- Changes, on the server only (the station and UFSSurveyRemote call these)
 
 	FieldSurveyor::Application::ChartResult ChartTile(FieldSurveyor::Domain::Tile Tile,
-	                                                  FieldSurveyor::Application::StationCredit& Credit);
+	                                                  FieldSurveyor::Application::Purse& Credit);
 	// Starts a sweep from the uplink, and tells every player of it.
 	FieldSurveyor::Application::SweepOutcome StartSweep(const FieldSurveyor::Domain::ResourceSet& Chosen,
 	                                                    const FieldSurveyor::Application::SweepConditions& Conditions,
-	                                                    FieldSurveyor::Application::StationCredit& Credit);
+	                                                    FieldSurveyor::Application::Purse& Credit);
 	FieldSurveyor::Domain::PinResult PinNode(const FieldSurveyor::Domain::NodeId& Node,
 	                                         const FieldSurveyor::Domain::PinTarget& Target);
 	bool Unpin(const FieldSurveyor::Domain::NodeId& Node);

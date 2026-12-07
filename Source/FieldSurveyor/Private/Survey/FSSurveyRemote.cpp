@@ -3,6 +3,7 @@
 #include "FGCharacterPlayer.h"
 #include "FGPlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSInventoryPurse.h"
 #include "Infrastructure/FSText.h"
 #include "Net/UnrealNetwork.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -33,15 +34,6 @@ void UFSSurveyRemote::ServerUnpin_Implementation(const FString& Node)
 	}
 }
 
-void UFSSurveyRemote::ServerInsertCredit_Implementation(AFSSurveyStation* Station)
-{
-	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
-	if (Station && Player)
-	{
-		Station->InsertFrom(Player->GetInventory());
-	}
-}
-
 void UFSSurveyRemote::ServerTakeBackCredit_Implementation(AFSSurveyStation* Station)
 {
 	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
@@ -62,15 +54,19 @@ void UFSSurveyRemote::ServerSweep_Implementation(AFSSurveyStation* Station, cons
 	{
 		Chosen.insert(Domain::ResourceId{FSText::ToStd(Resource)});
 	}
-	(void)Station->Sweep(Chosen);
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
+	FFSInventoryPurse Payer(Player ? Player->GetInventory() : nullptr);
+	(void)Station->Sweep(Chosen, Payer);
 }
 
 void UFSSurveyRemote::ServerChart_Implementation(AFSSurveyStation* Station, int32 Tile)
 {
 	const std::optional<Domain::Tile> Chosen = Domain::Tile::FromIndex(Tile);
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
 	if (Station && Chosen)
 	{
-		(void)Station->Chart(*Chosen);
+		FFSInventoryPurse Payer(Player ? Player->GetInventory() : nullptr);
+		(void)Station->Chart(*Chosen, Payer);
 	}
 }
 

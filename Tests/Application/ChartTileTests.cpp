@@ -1,17 +1,17 @@
 #include "Application/StationCommands.h"
-#include "Fakes/FakeStationCredit.h"
+#include "Fakes/FakePurse.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 using namespace FieldSurveyor::Domain;
 using FieldSurveyor::Application::ChartResult;
 using FieldSurveyor::Application::ChartTile;
-using FieldSurveyor::Tests::FakeStationCredit;
+using FieldSurveyor::Tests::FakePurse;
 
-TEST_CASE("Charting a tile takes the price from the Coupon slot", "[ChartTile]")
+TEST_CASE("Charting a tile takes the price from the purse", "[ChartTile]")
 {
     ChartedTiles tiles;
-    FakeStationCredit credit;
+    FakePurse credit;
     credit.CouponCount = 7;
 
     CHECK(ChartTile(tiles, *Tile::At(1, 2), credit, 5) == ChartResult::Charted);
@@ -19,10 +19,10 @@ TEST_CASE("Charting a tile takes the price from the Coupon slot", "[ChartTile]")
     CHECK(credit.CouponCount == 2);
 }
 
-TEST_CASE("Charting needs the whole price in the Coupon slot", "[ChartTile]")
+TEST_CASE("Charting needs the whole price in the purse", "[ChartTile]")
 {
     ChartedTiles tiles;
-    FakeStationCredit credit;
+    FakePurse credit;
     credit.CouponCount = 4;
 
     CHECK(ChartTile(tiles, *Tile::At(1, 2), credit, 5) == ChartResult::NotEnoughCoupons);
@@ -34,7 +34,7 @@ TEST_CASE("A charted tile is never bought twice", "[ChartTile]")
 {
     ChartedTiles tiles;
     (void)tiles.Chart(*Tile::At(1, 2));
-    FakeStationCredit credit;
+    FakePurse credit;
     credit.CouponCount = 10;
 
     CHECK(ChartTile(tiles, *Tile::At(1, 2), credit, 5) == ChartResult::AlreadyCharted);
@@ -44,7 +44,7 @@ TEST_CASE("A charted tile is never bought twice", "[ChartTile]")
 TEST_CASE("At a price of 0 (or below) a tile charts for free", "[ChartTile]")
 {
     ChartedTiles tiles;
-    FakeStationCredit credit;
+    FakePurse credit;
 
     CHECK(ChartTile(tiles, *Tile::At(0, 0), credit, 0) == ChartResult::Charted);
     CHECK(ChartTile(tiles, *Tile::At(0, 1), credit, -3) == ChartResult::Charted);

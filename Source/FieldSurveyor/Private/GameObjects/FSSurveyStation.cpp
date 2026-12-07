@@ -9,7 +9,6 @@
 #include "GameObjects/FSItems.h"
 #include "Hologram/FGBuildableHologram.h"
 #include "Infrastructure/FSFieldArchitectLink.h"
-#include "Infrastructure/FSStationCredit.h"
 #include "Net/UnrealNetwork.h"
 #include "Presentation/FSSurveyStationWidget.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -178,9 +177,9 @@ void AFSSurveyStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AFSSurveyStation, mLastSweepStart);
 }
 
-Domain::PowerSlotContents AFSSurveyStation::PowerItems() const
+Domain::PowerItemCounts AFSSurveyStation::PowerItems() const
 {
-	return Domain::PowerSlotContents{.BlueSlugs = mBlueSlugs, .PowerShards = mPowerShards, .YellowSlugs = mYellowSlugs,
+	return Domain::PowerItemCounts{.BlueSlugs = mBlueSlugs, .PowerShards = mPowerShards, .YellowSlugs = mYellowSlugs,
 	                                 .PurpleSlugs = mPurpleSlugs};
 }
 
@@ -214,37 +213,6 @@ void AFSSurveyStation::AddPowerItems(Domain::PowerItem Item, int32 Count)
 	int32& Held = CountRef(Item);
 	Held = FMath::Max(0, Held + Count);
 	Changed();
-}
-
-int32 AFSSurveyStation::InsertFrom(UFGInventoryComponent* Inventory)
-{
-	if (!Inventory || !HasAuthority())
-	{
-		return 0;
-	}
-	int32 Moved = 0;
-	if (UClass* Coupon = FSItems::Coupon())
-	{
-		const int32 Count = Inventory->GetNumItems(Coupon);
-		if (Count > 0)
-		{
-			Inventory->Remove(Coupon, Count);
-			AddCoupons(Count);
-			Moved += Count;
-		}
-	}
-	for (const Domain::PowerItem Item : FSItems::AllPowerItems)
-	{
-		UClass* Class = FSItems::PowerItem(Item);
-		const int32 Count = Class ? Inventory->GetNumItems(Class) : 0;
-		if (Count > 0)
-		{
-			Inventory->Remove(Class, Count);
-			AddPowerItems(Item, Count);
-			Moved += Count;
-		}
-	}
-	return Moved;
 }
 
 int32 AFSSurveyStation::TakeBackTo(UFGInventoryComponent* Inventory)
@@ -284,15 +252,14 @@ Application::SweepConditions AFSSurveyStation::SweepConditions() const
 	};
 }
 
-Application::SweepOutcome AFSSurveyStation::Sweep(const Domain::ResourceSet& Chosen)
+Application::SweepOutcome AFSSurveyStation::Sweep(const Domain::ResourceSet& Chosen, Application::Purse& Payer)
 {
 	AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
 	if (!Survey || !HasAuthority())
 	{
 		return {Application::SweepResult::NoUplink};
 	}
-	FFSStationCredit Credit(*this);
-	Application::SweepOutcome Outcome = Survey->StartSweep(Chosen, SweepConditions(), Credit);
+	Application::SweepOutcome Outcome = Survey->StartSweep(Chosen, SweepConditions(), Payer);
 	if (Outcome.Started)
 	{
 		FlushNetDormancy();
@@ -303,15 +270,14 @@ Application::SweepOutcome AFSSurveyStation::Sweep(const Domain::ResourceSet& Cho
 	return Outcome;
 }
 
-Application::ChartResult AFSSurveyStation::Chart(Domain::Tile Tile)
+Application::ChartResult AFSSurveyStation::Chart(Domain::Tile Tile, Application::Purse& Payer)
 {
 	AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
 	if (!Survey || !HasAuthority())
 	{
 		return Application::ChartResult::NotEnoughCoupons;
 	}
-	FFSStationCredit Credit(*this);
-	return Survey->ChartTile(Tile, Credit);
+	return Survey->ChartTile(Tile, Payer);
 }
 
 bool AFSSurveyStation::IsSweeping() const

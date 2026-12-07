@@ -4,22 +4,28 @@
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SCompoundWidget.h"
 
+#include "Application/Purse.h"
 #include "Application/StationCommands.h"
 
 class AFSSurveyStation;
 class APlayerController;
 class FFSMapState;
+class SBox;
+class SFSPaymentDialog;
 class SFSSurveyMap;
 
 // The Survey Station's screen, behind the CRT tube (SFSCrtOverlay): the map's filters and counts
-// on the left, the Survey Map in the middle, and on the right the station: uplink and power, its
-// slots, the sweep, charting the selected tile, and what is selected.
+// on the left, the Survey Map in the middle, and on the right the station: uplink and power, the
+// sweep, charting the selected tile, and what is selected. Sweep and Chart open a payment dialog
+// (SFSPaymentDialog) over the screen; the player pays from what they carry.
 class SFSSurveyScreen : public SCompoundWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SFSSurveyScreen) : _Player(nullptr) {}
 		SLATE_ATTRIBUTE(AFSSurveyStation*, Station)
 		SLATE_ARGUMENT(APlayerController*, Player)
+		// What the player carries; by default their character's inventory. Specs give counts.
+		SLATE_ARGUMENT(TSharedPtr<FieldSurveyor::Application::Purse>, Purse)
 		SLATE_EVENT(FSimpleDelegate, OnClose)
 	SLATE_END_ARGS()
 
@@ -29,15 +35,27 @@ public:
 	TSharedPtr<FFSMapState> MapState() const { return State; }
 	TSharedPtr<SFSSurveyMap> Map() const { return MapWidget; }
 
-	// What the buttons would get now, and why they are off.
+	// What the buttons would get now, paid from what the player carries, and why they are off.
 	FieldSurveyor::Application::SweepResult CheckSweep() const;
 	std::optional<FieldSurveyor::Application::ChartResult> CheckChart() const;
 	FText SweepText() const;
 	FText ChartText() const;
+	// The Sweep and Chart buttons open the payment dialog when nothing but payment is missing.
+	bool CanOpenSweep() const;
+	bool CanOpenChart() const;
+
+	// The payment dialog, for the chosen resources or the selected tile.
+	void OpenSweepPayment();
+	void OpenChartPayment();
+	void ClosePayment();
+	TSharedPtr<SFSPaymentDialog> Payment() const { return PaymentDialog; }
+
+	int32 CarriedCoupons() const;
+	FieldSurveyor::Domain::PowerItemCounts CarriedPowerItems() const;
 
 private:
 	TSharedRef<SWidget> MakeStatusPanel();
-	TSharedRef<SWidget> MakeCreditPanel();
+	TSharedRef<SWidget> MakeLeftCreditPanel();
 	TSharedRef<SWidget> MakeSweepPanel();
 	TSharedRef<SWidget> MakeChartPanel();
 	TSharedRef<SWidget> MakeSweepRow(const FieldSurveyor::Domain::ResourceId& Resource);
@@ -47,10 +65,15 @@ private:
 	FText PowerText() const;
 	FSlateColor PowerColor() const;
 	int32 TilePrice() const;
+	void ShowPayment(const TSharedRef<SFSPaymentDialog>& Dialog);
 
 	TAttribute<AFSSurveyStation*> Station;
 	TWeakObjectPtr<APlayerController> Player;
 	FSimpleDelegate OnClose;
+
+	TSharedPtr<FieldSurveyor::Application::Purse> PurseOverride;
 	TSharedPtr<FFSMapState> State;
 	TSharedPtr<SFSSurveyMap> MapWidget;
+	TSharedPtr<SBox> PaymentHost;
+	TSharedPtr<SFSPaymentDialog> PaymentDialog;
 };

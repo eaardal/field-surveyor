@@ -15,7 +15,7 @@ namespace FieldSurveyor::Application
         return coupons < std::max(price, 0) ? ChartResult::NotEnoughCoupons : ChartResult::Charted;
     }
 
-    ChartResult ChartTile(ChartedTiles& tiles, Tile tile, StationCredit& credit, int price)
+    ChartResult ChartTile(ChartedTiles& tiles, Tile tile, Purse& credit, int price)
     {
         if (const ChartResult check = CheckChart(tiles, tile, credit.Coupons(), price); check != ChartResult::Charted)
         {
@@ -31,7 +31,7 @@ namespace FieldSurveyor::Application
     }
 
     SweepResult CheckSweep(const ResourceSet& chosen, const ResourceSet& scannable, const SweepConditions& conditions,
-        const PowerSlotContents& powerItems, double nowSeconds)
+        const PowerItemCounts& powerItems, double nowSeconds)
     {
         if (chosen.empty())
         {
@@ -61,9 +61,9 @@ namespace FieldSurveyor::Application
     }
 
     SweepOutcome StartSweep(const ResourceSet& chosen, const ResourceSet& scannable, const SweepConditions& conditions,
-        StationCredit& credit, double nowSeconds)
+        Purse& credit, double nowSeconds)
     {
-        const PowerSlotContents powerItems = credit.PowerItems();
+        const PowerItemCounts powerItems = credit.PowerItems();
         if (const SweepResult check = CheckSweep(chosen, scannable, conditions, powerItems, nowSeconds);
             check != SweepResult::Started)
         {

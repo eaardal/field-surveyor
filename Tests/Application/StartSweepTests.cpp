@@ -1,5 +1,5 @@
 #include "Application/StationCommands.h"
-#include "Fakes/FakeStationCredit.h"
+#include "Fakes/FakePurse.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -9,7 +9,7 @@ using namespace FieldSurveyor::Domain;
 using FieldSurveyor::Application::StartSweep;
 using FieldSurveyor::Application::SweepConditions;
 using FieldSurveyor::Application::SweepResult;
-using FieldSurveyor::Tests::FakeStationCredit;
+using FieldSurveyor::Tests::FakePurse;
 
 namespace
 {
@@ -24,9 +24,9 @@ namespace
         return SweepConditions{.Uplink = WorldPoint{500.0, -200.0}, .HasPower = true};
     }
 
-    FakeStationCredit OneOfEach()
+    FakePurse OneOfEach()
     {
-        FakeStationCredit credit;
+        FakePurse credit;
         credit.Power = {.BlueSlugs = 1, .PowerShards = 1, .YellowSlugs = 1, .PurpleSlugs = 1};
         return credit;
     }
@@ -34,7 +34,7 @@ namespace
 
 TEST_CASE("A sweep starts from the Space Elevator, now, for the chosen resources", "[StartSweep]")
 {
-    FakeStationCredit credit = OneOfEach();
+    FakePurse credit = OneOfEach();
     const auto outcome = StartSweep({Iron, Copper}, Scannable, Ready(), credit, 42.0);
 
     CHECK(outcome.Result == SweepResult::Started);
@@ -46,7 +46,7 @@ TEST_CASE("A sweep starts from the Space Elevator, now, for the chosen resources
 
 TEST_CASE("A sweep spends one power item, the least valuable", "[StartSweep]")
 {
-    FakeStationCredit credit;
+    FakePurse credit;
     credit.Power = {.PowerShards = 2, .PurpleSlugs = 1};
 
     const auto outcome = StartSweep({Iron}, Scannable, Ready(), credit, 0.0);
@@ -54,9 +54,9 @@ TEST_CASE("A sweep spends one power item, the least valuable", "[StartSweep]")
     CHECK(credit.PowerItemsTaken == std::vector<PowerItem>{PowerItem::PowerShard});
 }
 
-TEST_CASE("A sweep needs a power item in the Power slot", "[StartSweep]")
+TEST_CASE("A sweep needs a power item in the purse", "[StartSweep]")
 {
-    FakeStationCredit credit;
+    FakePurse credit;
     const auto outcome = StartSweep({Iron}, Scannable, Ready(), credit, 0.0);
     CHECK(outcome.Result == SweepResult::NoPowerItem);
     CHECK_FALSE(outcome.Started.has_value());
@@ -78,7 +78,7 @@ TEST_CASE("A refused sweep takes nothing", "[StartSweep]")
     };
     for (const Case& refused : cases)
     {
-        FakeStationCredit credit = OneOfEach();
+        FakePurse credit = OneOfEach();
         const auto outcome = StartSweep(refused.Chosen, Scannable, refused.Conditions, credit, 0.0);
         CHECK(outcome.Result == refused.Expected);
         CHECK_FALSE(outcome.Started.has_value());
@@ -89,7 +89,7 @@ TEST_CASE("A refused sweep takes nothing", "[StartSweep]")
 
 TEST_CASE("A station sweeps again only once its arm has turned", "[StartSweep]")
 {
-    FakeStationCredit credit = OneOfEach();
+    FakePurse credit = OneOfEach();
     SweepConditions conditions = Ready();
     conditions.LastSweepStartSeconds = 100.0;
 

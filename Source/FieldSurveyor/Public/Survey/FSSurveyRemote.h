@@ -23,12 +23,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerUnpin(const FString& Node);
 
-	// The station's slots: the player's coupons, slugs and shards in, or all of it back.
-	UFUNCTION(Server, Reliable)
-	void ServerInsertCredit(AFSSurveyStation* Station);
+	// Credit a station still holds from builds before payment at the button, back to the player.
 	UFUNCTION(Server, Reliable)
 	void ServerTakeBackCredit(AFSSurveyStation* Station);
-	// Resource ids (descriptor class paths).
+	// Paid from what the player carries. Resource ids are descriptor class paths.
 	UFUNCTION(Server, Reliable)
 	void ServerSweep(AFSSurveyStation* Station, const TArray<FString>& Resources);
 	UFUNCTION(Server, Reliable)

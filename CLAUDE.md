@@ -20,9 +20,9 @@ link between the mods is that session's work: write it a spec instead.
   copy of the SML starter project as `Mods/FieldSurveyor`.
 - `Source/FieldSurveyorCore/` is the pure C++20 core, an Unreal module that the standalone CMake
   build (`CMakeLists.txt`) also compiles. `Domain/`: the grid and its tiles, charted tiles, nodes,
-  sweeps and blip fading, what the map shows (`VisibilityOf`), the Power slot's spend order, and
+  sweeps and blip fading, what the map shows (`VisibilityOf`), the power items' spend order, and
   the pins (`PinBoard`). `Application/`: the station's commands (`ChartTile`, `StartSweep`) and
-  the `StationCredit` port they are paid through. `Private/` holds only the module boilerplate.
+  the `Purse` port they are paid through (what the paying player carries). `Private/` holds only the module boilerplate.
 - `Tests/` holds the core's Catch2 tests, mirroring `Source/` (e.g. `Tests/Domain/SweepTests.cpp`).
   Fakes are hand-written, in `Tests/Fakes/`.
 - `Source/FieldSurveyor/` is the game module (from Alpakit's C++ template): game objects, game

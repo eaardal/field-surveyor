@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-#include "Domain/PowerSlot.h"
+#include "Domain/PowerItems.h"
 
 // The game's items the Survey Station takes: FICSIT Coupons for charting, and Power Slugs and
 // Power Shards for sweeps. Loaded by path once, and kept.
