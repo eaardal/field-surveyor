@@ -8,7 +8,7 @@
 #include "Slate/WidgetRenderer.h"
 #include "Widgets/SOverlay.h"
 
-const FIntPoint FFSTabletLiveScreen::Size(512, 384);
+const FIntPoint FFSTabletLiveScreen::Size(512, 512);
 
 FFSTabletLiveScreen::FFSTabletLiveScreen(const UObject* WorldContext)
 {
@@ -20,7 +20,7 @@ FFSTabletLiveScreen::FFSTabletLiveScreen(const UObject* WorldContext)
 		]
 		+ SOverlay::Slot()
 		[
-			SNew(SFSCrtOverlay).Scanlines(false).EdgeShade(36.f).TubeCorners(false)
+			SNew(SFSCrtOverlay).Scope(true)
 		];
 	State->CentreOnPlayer(FFSMapView::HandZoom);
 	if (FApp::CanEverRender() && FSlateApplication::IsInitialized())

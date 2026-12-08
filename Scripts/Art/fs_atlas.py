@@ -28,10 +28,10 @@ REGIONS = {
     "dial": (768, 1088, 256, 256),       # a knob's printed scale: ticks round a 270 degree sweep
 }
 
-# The tablet's screen has textures of its own, the whole of them on its glass, so the game can draw
-# the live map over them (AFSSurveyTablet): its picture and MRE at this size, and flat AOMasks and
-# normal textures.
-TABLET_SCREEN = (512, 384)
+# The tablet's screen has textures of its own, on its round glass, so the game can draw the live map
+# over them (AFSSurveyTablet): its picture and MRE at this size, square, the glass showing the circle
+# inside, and flat AOMasks and normal textures.
+TABLET_SCREEN = (512, 512)
 LABELS = ("COUPONS", "POWER", "PRINT")
 
 # Worn surfaces, mapped by projection (blender_build.py's Part): each part's faces facing one way
@@ -87,11 +87,6 @@ CELLS = {
     "lamp_lens": ((176, 184, 172), (255, 0, 0), (0, 40, 255)),
     "power_yellow": ((232, 178, 28), (255, 0, 0), (0, 110, 0)),    # the ring round the power connector
     "paint_white": ((232, 230, 222), (255, 0, 0), (0, 150, 0)),    # a knob's pointer line
-    # The pioneer's hands that hold the tablet (SM_FSTabletHands): work gloves, the suit's sleeve.
-    "glove": ((54, 52, 50), (255, 0, 0), (0, 205, 0)),
-    "glove_pad": ((30, 30, 31), (255, 0, 0), (0, 175, 0)),        # knuckle and finger pads
-    "suit": ((186, 188, 184), (255, 0, 0), (0, 225, 0)),
-    "suit_orange": ((228, 116, 36), (255, 0, 0), (0, 185, 0)),    # the glove's strap, the sleeve's cuff
 }
 
 # The screens: no paint, glossy glass; the emission mask is drawn with the picture.

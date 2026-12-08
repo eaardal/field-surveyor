@@ -123,19 +123,20 @@ def scope():
 
 
 def tablet_screen():
-    """The tablet's screen as the game draws it live (AFSSurveyTablet), for the icon, the item on a
-    belt and the moment before the first picture: the Survey Map round the player, who stays in the
-    middle. A tile's corner crosses the view: the charted tile with contour lines and its name, the
-    rest a dim grid; node markers; the player's dot with the way they look, and YOU."""
-    w, h = (n * SS for n in A.TABLET_SCREEN)
-    lines = Image.new("L", (w, h), 0)
+    """The tablet's round screen as the game draws it live (AFSSurveyTablet), for the icon, the item
+    on a belt and the moment before the first picture: the Survey Map round the player, who stays in
+    the middle. A tile's corner crosses the view: the charted tile with contour lines and its name,
+    the rest a dim grid; node markers; the player's dot with the way they look, and YOU. Over it,
+    as on the station's scope, faint range rings and bearing ticks round the edge."""
+    n = A.TABLET_SCREEN[0] * SS
+    c = n / 2
+    radius = n / 2 - 4 * SS
+    lines = Image.new("L", (n, n), 0)
     d = ImageDraw.Draw(lines)
-    rng = np.random.default_rng(612)
     # At the hand's zoom a tile is wider than the screen: its corner sits up and to the left.
-    cx, cy = w * 0.34, h * 0.38
-    tile = h * 1.3
-    # Charted, to the corner's bottom right: contours round two hills.
-    for hx, hy in ((cx + tile * 0.22, cy + tile * 0.24), (cx + tile * 0.55, cy + tile * 0.12)):
+    cx, cy = n * 0.36, n * 0.38
+    tile = n * 1.3
+    for hx, hy in ((cx + tile * 0.22, cy + tile * 0.24), (cx + tile * 0.5, cy + tile * 0.1)):
         for k in range(1, 7):
             rr = tile * 0.045 * k
             pts = []
@@ -144,40 +145,52 @@ def tablet_screen():
                 wobble = 1.0 + 0.16 * math.sin(3 * a + k) + 0.08 * math.sin(5 * a + 2 * k)
                 pts.append((hx + rr * wobble * math.cos(a), hy + rr * wobble * 0.75 * math.sin(a)))
             d.line(pts + pts[:1], fill=75, width=SS)
-    # Uncharted, the rest: a grid of a quarter tile.
     quarter = tile / 4
     for k in range(-4, 8):
         x = cx + k * quarter
         y = cy + k * quarter
         if x < cx:
-            d.line([(x, 0), (x, h)], fill=32, width=SS)
+            d.line([(x, 0), (x, n)], fill=32, width=SS)
         else:
             d.line([(x, 0), (x, cy)], fill=32, width=SS)
         if y < cy:
-            d.line([(0, y), (w, y)], fill=32, width=SS)
+            d.line([(0, y), (n, y)], fill=32, width=SS)
         else:
             d.line([(0, y), (cx, y)], fill=32, width=SS)
-    d.line([(cx, 0), (cx, h)], fill=150, width=2 * SS)
-    d.line([(0, cy), (w, cy)], fill=150, width=2 * SS)
+    d.line([(cx, 0), (cx, n)], fill=150, width=2 * SS)
+    d.line([(0, cy), (n, cy)], fill=150, width=2 * SS)
     d.text((cx + 8 * SS, cy + 6 * SS), "C3", font=mono(18 * SS), fill=210, anchor="lt")
-    # Node markers: hollow for unclaimed, a square for a well.
     s = 17 * SS
-    for (u, v, kind) in ((0.72, 0.56, "ring"), (0.24, 0.8, "ring"), (0.86, 0.85, "square"), (0.55, 0.2, "dim")):
-        px, py = w * u, h * v
+    for (u, v, kind) in ((0.7, 0.58, "ring"), (0.27, 0.72, "ring"), (0.7, 0.8, "square"), (0.56, 0.22, "dim")):
+        px, py = n * u, n * v
         if kind == "square":
             d.rounded_rectangle([px - s, py - s, px + s, py + s], radius=3 * SS, outline=230, width=2 * SS)
         else:
             d.ellipse([px - s, py - s, px + s, py + s], outline=230 if kind == "ring" else 110, width=2 * SS)
         d.ellipse([px - s * 0.45, py - s * 0.45, px + s * 0.45, py + s * 0.45], fill=200 if kind == "ring" else 90)
+    # Range rings and bearing ticks.
+    for k in (1, 2):
+        rr = radius * k / 3
+        d.ellipse([c - rr, c - rr, c + rr, c + rr], outline=55, width=SS)
+    for degree in range(0, 360, 10):
+        a = math.radians(degree)
+        long = degree % 30 == 0
+        inner = radius * (0.9 if long else 0.94)
+        d.line([(c + inner * math.cos(a), c + inner * math.sin(a)), (c + radius * 0.97 * math.cos(a), c + radius * 0.97 * math.sin(a))],
+               fill=150 if long else 80, width=(2 if long else 1) * SS)
     # The player, in the middle, looking up and to the right.
-    px, py = w / 2, h / 2
     r = 6 * SS
-    d.ellipse([px - r, py - r, px + r, py + r], fill=255)
+    d.ellipse([c - r, c - r, c + r, c + r], fill=255)
     a = math.radians(-60)
-    d.line([(px, py), (px + math.cos(a) * 26 * SS, py + math.sin(a) * 26 * SS)], fill=255, width=2 * SS)
-    d.text((px + 12 * SS, py - 2 * SS), "YOU", font=mono(14 * SS), fill=255, anchor="lm")
-    glow = np.asarray(lines, np.float32) / 255.0 * vignette(h, w, 0.5)
-    return phosphor_picture(glow)
+    d.line([(c, c), (c + math.cos(a) * 26 * SS, c + math.sin(a) * 26 * SS)], fill=255, width=2 * SS)
+    d.text((c + 12 * SS, c - 2 * SS), "YOU", font=mono(14 * SS), fill=255, anchor="lm")
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    inside = np.hypot(x - c, y - c) <= radius
+    glow = np.asarray(lines, np.float32) / 255.0 * vignette(n, n, 0.5)
+    albedo, emission = phosphor_picture(glow)
+    albedo[~inside] = A.CELLS["glass_off"][0]
+    emission[~inside] = 0.0
+    return albedo, emission
 
 
 def dial():

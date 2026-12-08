@@ -70,14 +70,16 @@ void FFSSurveyTabletSpec::Define()
 		TestEqual(TEXT("held"), Held ? Held->GetPathName() : FString(),
 		          FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet")));
 		TestTrue(TEXT("unscaled"), Tablet->Held->GetRelativeScale3D().Equals(FVector::OneVector));
-		TestTrue(TEXT("on belts"), Item->mConveyorMesh == Held);
+		const UStaticMesh* Belt = Item->mConveyorMesh;
+		TestEqual(TEXT("on belts, lying on its back"), Belt ? Belt->GetPathName() : FString(),
+		          FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTabletItem.SM_FSSurveyTabletItem")));
 		TestEqual(TEXT("small icon"), Item->mSmallIcon ? Item->mSmallIcon->GetPathName() : FString(),
 		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_64.IC_FSSurveyTablet_64")));
 		TestEqual(TEXT("big icon"), Item->mPersistentBigIcon ? Item->mPersistentBigIcon->GetPathName() : FString(),
 		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256")));
 	});
 
-	It("is held low in the middle, all of it in a 90 degree view, its screen turned to the eye", [this]()
+	It("is held low and right of the crosshair, its screen to the eye and its grip running out of view", [this]()
 	{
 		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
 		const UStaticMesh* Mesh = Tablet->Held->GetStaticMesh();
@@ -88,44 +90,36 @@ void FFSSurveyTabletSpec::Define()
 		const FTransform At = Tablet->HeldTransform();
 		TestTrue(TEXT("where the class defaults hold it"),
 		         At.GetLocation().Equals(Tablet->Held->GetRelativeLocation(), 0.01));
-		// The camera looks along +X; a 16:9 view 90 degrees wide.
+		// The camera looks along +X; a 16:9 view 90 degrees wide. The body is the art's above the
+		// grip: its round housing reaches BODY_RADIUS (10.5 cm) below the screen's middle.
+		constexpr double BodyBottom = -10.5;
 		const FBox Bounds = Mesh->GetBoundingBox();
-		bool bAllInView = true;
-		for (int32 Corner = 0; Corner < 8; ++Corner)
+		auto Corner = [&Bounds](int32 Index, double Bottom)
 		{
-			const FVector Local((Corner & 1) ? Bounds.Max.X : Bounds.Min.X, (Corner & 2) ? Bounds.Max.Y : Bounds.Min.Y,
-			                    (Corner & 4) ? Bounds.Max.Z : Bounds.Min.Z);
-			const FVector Seen = At.TransformPosition(Local);
-			bAllInView &= Seen.X > 0.0 && FMath::Abs(Seen.Y / Seen.X) < 1.0 && FMath::Abs(Seen.Z / Seen.X) < 9.0 / 16.0;
-		}
-		TestTrue(TEXT("all of it in view"), bAllInView);
-		const FVector Middle = At.TransformPosition(FVector(0.0, 0.0, (Bounds.Min.Z + Bounds.Max.Z) / 2.0));
-		TestTrue(TEXT("in the middle"), FMath::Abs(Middle.Y) < 0.5);
-		TestTrue(TEXT("below it"), Middle.Z < 0.0);
-		bool bBelowCrosshair = true;
-		for (int32 Corner = 0; Corner < 8; ++Corner)
+			return FVector((Index & 1) ? Bounds.Max.X : Bounds.Min.X, (Index & 2) ? Bounds.Max.Y : Bounds.Min.Y,
+			               (Index & 4) ? Bounds.Max.Z : Bottom);
+		};
+		bool bBodyInView = true;
+		bool bRightOfCrosshair = true;
+		bool bGripOutOfView = true;
+		for (int32 Index = 0; Index < 8; ++Index)
 		{
-			const FVector Local((Corner & 1) ? Bounds.Max.X : Bounds.Min.X, (Corner & 2) ? Bounds.Max.Y : Bounds.Min.Y,
-			                    (Corner & 4) ? Bounds.Max.Z : Bounds.Min.Z);
-			bBelowCrosshair &= At.TransformPosition(Local).Z < 0.0;
+			const FVector Seen = At.TransformPosition(Corner(Index, BodyBottom));
+			bBodyInView &= Seen.X > 0.0 && FMath::Abs(Seen.Y / Seen.X) < 1.0 && FMath::Abs(Seen.Z / Seen.X) < 9.0 / 16.0;
+			bRightOfCrosshair &= Seen.Y > 0.0;
+			if (!(Index & 4))
+			{
+				const FVector End = At.TransformPosition(Corner(Index, Bounds.Min.Z));
+				bGripOutOfView &= End.Z / End.X < -9.0 / 16.0;
+			}
 		}
-		TestTrue(TEXT("clear of the crosshair"), bBelowCrosshair);
+		TestTrue(TEXT("its body in view"), bBodyInView);
+		TestTrue(TEXT("right of the crosshair"), bRightOfCrosshair);
+		TestTrue(TEXT("its grip running out of view below"), bGripOutOfView);
 		// Its screen faces -X in the art.
+		const FVector Middle = At.GetLocation();
 		const FVector Screen = At.TransformVector(-FVector::XAxisVector);
 		TestTrue(TEXT("its screen to the eye"), FVector::DotProduct(Screen, -Middle.GetSafeNormal()) > 0.95);
-	});
-
-	It("is held in a pair of gloved hands of its own, which go where it goes and not on belts", [this]()
-	{
-		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
-		const UStaticMesh* Hands = Tablet->Hands->GetStaticMesh();
-		TestEqual(TEXT("the hands"), Hands ? Hands->GetPathName() : FString(),
-		          FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSTabletHands.SM_FSTabletHands")));
-		TestTrue(TEXT("held with the tablet"), Tablet->Hands->GetAttachParent() == Tablet->Held);
-		TestTrue(TEXT("in its frame"), Tablet->Hands->GetRelativeTransform().Equals(FTransform::Identity));
-		TestTrue(TEXT("hidden until held"), Tablet->Hands->bHiddenInGame);
-		TestFalse(TEXT("touching nothing"), Tablet->Hands->IsCollisionEnabled());
-		TestTrue(TEXT("not on belts"), GetDefault<UFSSurveyTabletDescriptor>()->mConveyorMesh != Hands);
 	});
 
 	It("shows the map round the player on its glass, which it can draw on", [this]()

@@ -18,20 +18,18 @@
 
 namespace
 {
-	// The art (Scripts/Art/blender_build.py), its origin under its feet and its screen at -X; the
-	// middle of its case is TabletCentreZ above that (CASE_MIDDLE_Z).
+	// The art (Scripts/Art/blender_build.py), its screen at -X; the middle of its round screen is
+	// TabletCentreZ above its origin (TABLET_MIDDLE_Z).
 	const TCHAR* const TabletArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet");
-	// The pioneer's gloved hands on its grips, in the tablet's frame.
-	const TCHAR* const HandsArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSTabletHands.SM_FSTabletHands");
-	constexpr double TabletCentreZ = 10.3;
+	constexpr double TabletCentreZ = 0.0;
 	// A stand-in if the art is missing: the engine's 1 m cube, as a 28 x 19 x 5 cm box.
 	const TCHAR* const TabletStandIn = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const FVector TabletScale(0.05, 0.28, 0.19);
-	// The tablet's middle: low in the middle of the view, below the crosshair, all of it in sight
-	// and its screen tipped up to the eye, the hands and forearms rising to it from the bottom
-	// corners (HELD_OFFSET, HELD_TILT: the art's first-person preview shows it so).
-	const FVector HeldOffset(48.0, 0.0, -12.5);
-	const FRotator HeldTilt(-22.0, 0.0, 0.0);
+	// The screen's middle: low and to the right of the view, clear of the crosshair, the screen
+	// turned to the eye and leaning in a little, as held in the right hand; the grip runs down out
+	// of the view (HELD_OFFSET, HELD_TILT: the art's first-person preview shows it so).
+	const FVector HeldOffset(42.0, 14.5, -6.5);
+	const FRotator HeldTilt(-8.0, 19.0, -6.0);
 	// How far its middle is above the mesh's origin: the art's, or the stand-in's (centred).
 	double HeldCentreZ = 0.0;
 
@@ -68,18 +66,11 @@ AFSSurveyTablet::AFSSurveyTablet()
 	Held->SetRelativeRotation(HeldTilt);
 	Held->SetRelativeScale3D(TabletScale);
 
-	Hands = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Hands"));
-	Hands->SetupAttachment(Held);
-	Hands->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Hands->SetCastShadow(false);
-	Hands->SetHiddenInGame(true);
-
 	if (!HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
 	{
 		const AFSSurveyTablet* Defaults = GetDefault<AFSSurveyTablet>();
 		Held->SetStaticMesh(Defaults->Held->GetStaticMesh());
 		Held->SetRelativeTransform(Defaults->Held->GetRelativeTransform());
-		Hands->SetStaticMesh(Defaults->Hands->GetStaticMesh());
 	}
 }
 
@@ -92,15 +83,12 @@ void AFSSurveyTablet::ConfigureDefaults()
 		Defaults->Held->SetStaticMesh(Own);
 		Defaults->Held->SetRelativeScale3D(FVector::OneVector);
 		HeldCentreZ = TabletCentreZ;
-		Defaults->Hands->SetStaticMesh(FSArt::LoadOwnOr<UStaticMesh>(HandsArt, nullptr));
 	}
 	else
 	{
 		UE_LOG(LogFieldSurveyor, Warning, TEXT("Field Surveyor: the tablet's art is missing, so it stands in as a box"));
 		Defaults->Held->SetStaticMesh(FSArt::Load<UStaticMesh>(TabletStandIn));
 		HeldCentreZ = 0.0;
-		// Not round a box: they would take its squashed scale.
-		Defaults->Hands->SetStaticMesh(nullptr);
 	}
 	const FTransform At = Defaults->HeldTransform();
 	Defaults->Held->SetRelativeLocationAndRotation(At.GetLocation(), At.GetRotation());
@@ -126,7 +114,6 @@ void AFSSurveyTablet::WasEquipped_Implementation()
 	// Held from the camera rather than the arms' hand socket: the arms are not drawn holding it yet.
 	Held->AttachToComponent(Camera, FAttachmentTransformRules::KeepRelativeTransform);
 	Held->SetHiddenInGame(false);
-	Hands->SetHiddenInGame(false);
 	HandSway = FFSHandSway();
 	SetActorTickEnabled(true);
 	StartScreen();
@@ -140,7 +127,6 @@ void AFSSurveyTablet::WasUnEquipped_Implementation()
 		GetWorld()->GetTimerManager().ClearTimer(ScreenTimer);
 	}
 	Held->SetHiddenInGame(true);
-	Hands->SetHiddenInGame(true);
 	Held->AttachToComponent(Root, FAttachmentTransformRules::KeepRelativeTransform);
 	Super::WasUnEquipped_Implementation();
 }

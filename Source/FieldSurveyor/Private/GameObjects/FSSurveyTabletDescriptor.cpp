@@ -14,8 +14,9 @@ namespace
 	const TCHAR* const TabletBigIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256");
 	const TCHAR* const TabletStandInSmallIcon = TEXT("/Game/FactoryGame/Resource/Equipment/GemstoneScanner/UI/ObjectScanner_64.ObjectScanner_64");
 	const TCHAR* const TabletStandInBigIcon = TEXT("/Game/FactoryGame/Resource/Equipment/GemstoneScanner/UI/ObjectScanner_256.ObjectScanner_256");
-	// On a belt or the ground, the tablet's own model; the engine's 1 m cube if the art is missing.
-	const TCHAR* const TabletBeltMesh = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet");
+	// On a belt or the ground, the tablet lying on its back, its screen up (the held model stands on
+	// its grip's end); the engine's 1 m cube if the art is missing.
+	const TCHAR* const TabletBeltMesh = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTabletItem.SM_FSSurveyTabletItem");
 	const TCHAR* const TabletBeltStandIn = TEXT("/Engine/BasicShapes/Cube.Cube");
 }
 

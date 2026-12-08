@@ -4,16 +4,14 @@
 #include "Widgets/SLeafWidget.h"
 
 // The tube over a survey screen: scanlines, and a dark rounded edge where the glass curves away.
-// Draws only; it takes no input. The tablet's small glass (FFSTabletLiveScreen) has neither
-// scanlines, which would shimmer drawn that small, nor corners, which its model's frame covers.
+// Draws only; it takes no input. The tablet's small round glass (FFSTabletLiveScreen) is a scope
+// instead: no scanlines, which would shimmer drawn that small, and no square edge, but range rings,
+// bearing ticks and a dark rim round the circle in the middle, as on the station's scope.
 class SFSCrtOverlay : public SLeafWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SFSCrtOverlay) : _Scanlines(true), _EdgeShade(90.f), _TubeCorners(true) {}
-		SLATE_ARGUMENT(bool, Scanlines)
-		// How far the dark edge reaches in, in screen pixels.
-		SLATE_ARGUMENT(float, EdgeShade)
-		SLATE_ARGUMENT(bool, TubeCorners)
+	SLATE_BEGIN_ARGS(SFSCrtOverlay) : _Scope(false) {}
+		SLATE_ARGUMENT(bool, Scope)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -24,7 +22,7 @@ public:
 	                      bool bParentEnabled) const override;
 
 private:
-	bool bScanlines = true;
-	float EdgeShade = 90.f;
-	bool bTubeCorners = true;
+	int32 PaintScope(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId) const;
+
+	bool bScope = false;
 };

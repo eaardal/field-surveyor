@@ -9,8 +9,8 @@ class SWidget;
 class UTextureRenderTarget2D;
 
 // The Survey Tablet's screen as it is held: the Survey Map round the player, who stays in the
-// middle, drawn into a texture that the tablet's glass shows (AFSSurveyTablet). It is the map the
-// tablet opens, at the same zoom, under the same tube.
+// middle, drawn into a square texture whose middle circle the tablet's round glass shows
+// (AFSSurveyTablet), under a scope's range rings. It is the map the tablet opens, at the same zoom.
 class FFSTabletLiveScreen
 {
 public:

@@ -193,8 +193,8 @@ def main():
     mesh("SM_FSSurveyDish", slots, lods=((1.0, 1.0), (0.5, 0.3)))
     mesh("SM_FSSurveyLamp", slots)
     mesh("SM_FSSurveyTablet", slots, lods=((1.0, 1.0), (0.5, 0.2)))
-    # The hands holding it, before the camera only: always near, so one LOD.
-    mesh("SM_FSTabletHands", slots)
+    # The same, lying on its back, for belts.
+    mesh("SM_FSSurveyTabletItem", slots, lods=((1.0, 1.0), (0.5, 0.2)))
 
     saved = library.save_directory(ROOT, only_if_is_dirty=False, recursive=True)
     say("saved %s" % saved)
