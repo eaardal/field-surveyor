@@ -8,6 +8,7 @@
 #include "FGHUD.h"
 #include "FGPlayerController.h"
 #include "FieldSurveyor.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameObjects/FSArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -20,22 +21,28 @@ namespace
 	// The art (Scripts/Art/blender_build.py), its origin under its feet and its screen at -X; the
 	// middle of its case is TabletCentreZ above that (CASE_MIDDLE_Z).
 	const TCHAR* const TabletArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSSurveyTablet.SM_FSSurveyTablet");
+	// The pioneer's gloved hands on its grips, in the tablet's frame.
+	const TCHAR* const HandsArt = TEXT("/FieldSurveyor/Art/Meshes/SM_FSTabletHands.SM_FSTabletHands");
 	constexpr double TabletCentreZ = 10.3;
 	// A stand-in if the art is missing: the engine's 1 m cube, as a 28 x 19 x 5 cm box.
 	const TCHAR* const TabletStandIn = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const FVector TabletScale(0.05, 0.28, 0.19);
-	// The tablet's middle: low and to the right of the view, all of it in sight, its screen turned
-	// to the eye (HELD_OFFSET, HELD_TILT: the art's first-person preview shows it so).
-	const FVector HeldOffset(48.0, 15.0, -10.0);
-	const FRotator HeldTilt(-18.0, 15.0, 0.0);
+	// The tablet's middle: low in the middle of the view, below the crosshair, all of it in sight
+	// and its screen tipped up to the eye, the hands and forearms rising to it from the bottom
+	// corners (HELD_OFFSET, HELD_TILT: the art's first-person preview shows it so).
+	const FVector HeldOffset(48.0, 0.0, -12.5);
+	const FRotator HeldTilt(-22.0, 0.0, 0.0);
 	// How far its middle is above the mesh's origin: the art's, or the stand-in's (centred).
 	double HeldCentreZ = 0.0;
 
 	// The glass's material slot, which shows the live picture: its colours, and as its emission
-	// mask the same picture, so the lines glow. The target is sRGB, which reads the mask dimmer than
-	// the screen's own texture: the glow colour is brighter to match.
+	// mask the same picture, so the lines glow, in the phosphor's green as strong as
+	// FS.TabletScreenGlow says. 2.5 glared in the game (2026-12-08).
 	const TCHAR* const ScreenSlot = TEXT("MI_FSTabletScreen");
-	const FLinearColor LiveScreenGlow = FLinearColor(0.15f, 1.f, 0.27f) * 2.5f;
+	const FLinearColor Phosphor(0.15f, 1.f, 0.27f);
+	TAutoConsoleVariable<float> CVarTabletScreenGlow(
+		TEXT("FS.TabletScreenGlow"), 0.5f,
+		TEXT("How strongly the Survey Tablet's screen glows in the hand: 0 not at all, 0.5 by default."), ECVF_Default);
 	constexpr float ScreenDrawSeconds = 0.1f;
 }
 
@@ -61,11 +68,18 @@ AFSSurveyTablet::AFSSurveyTablet()
 	Held->SetRelativeRotation(HeldTilt);
 	Held->SetRelativeScale3D(TabletScale);
 
+	Hands = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Hands"));
+	Hands->SetupAttachment(Held);
+	Hands->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Hands->SetCastShadow(false);
+	Hands->SetHiddenInGame(true);
+
 	if (!HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
 	{
-		const UStaticMeshComponent* Defaults = GetDefault<AFSSurveyTablet>()->Held;
-		Held->SetStaticMesh(Defaults->GetStaticMesh());
-		Held->SetRelativeTransform(Defaults->GetRelativeTransform());
+		const AFSSurveyTablet* Defaults = GetDefault<AFSSurveyTablet>();
+		Held->SetStaticMesh(Defaults->Held->GetStaticMesh());
+		Held->SetRelativeTransform(Defaults->Held->GetRelativeTransform());
+		Hands->SetStaticMesh(Defaults->Hands->GetStaticMesh());
 	}
 }
 
@@ -78,12 +92,15 @@ void AFSSurveyTablet::ConfigureDefaults()
 		Defaults->Held->SetStaticMesh(Own);
 		Defaults->Held->SetRelativeScale3D(FVector::OneVector);
 		HeldCentreZ = TabletCentreZ;
+		Defaults->Hands->SetStaticMesh(FSArt::LoadOwnOr<UStaticMesh>(HandsArt, nullptr));
 	}
 	else
 	{
 		UE_LOG(LogFieldSurveyor, Warning, TEXT("Field Surveyor: the tablet's art is missing, so it stands in as a box"));
 		Defaults->Held->SetStaticMesh(FSArt::Load<UStaticMesh>(TabletStandIn));
 		HeldCentreZ = 0.0;
+		// Not round a box: they would take its squashed scale.
+		Defaults->Hands->SetStaticMesh(nullptr);
 	}
 	const FTransform At = Defaults->HeldTransform();
 	Defaults->Held->SetRelativeLocationAndRotation(At.GetLocation(), At.GetRotation());
@@ -109,6 +126,7 @@ void AFSSurveyTablet::WasEquipped_Implementation()
 	// Held from the camera rather than the arms' hand socket: the arms are not drawn holding it yet.
 	Held->AttachToComponent(Camera, FAttachmentTransformRules::KeepRelativeTransform);
 	Held->SetHiddenInGame(false);
+	Hands->SetHiddenInGame(false);
 	HandSway = FFSHandSway();
 	SetActorTickEnabled(true);
 	StartScreen();
@@ -122,6 +140,7 @@ void AFSSurveyTablet::WasUnEquipped_Implementation()
 		GetWorld()->GetTimerManager().ClearTimer(ScreenTimer);
 	}
 	Held->SetHiddenInGame(true);
+	Hands->SetHiddenInGame(true);
 	Held->AttachToComponent(Root, FAttachmentTransformRules::KeepRelativeTransform);
 	Super::WasUnEquipped_Implementation();
 }
@@ -173,7 +192,6 @@ void AFSSurveyTablet::StartScreen()
 	}
 	ScreenMaterial->SetTextureParameterValue(TEXT("Albedo"), Picture);
 	ScreenMaterial->SetTextureParameterValue(TEXT("ReflectionMap"), Picture);
-	ScreenMaterial->SetVectorParameterValue(TEXT("Emissive Color"), LiveScreenGlow);
 	DrawScreen();
 	GetWorld()->GetTimerManager().SetTimer(ScreenTimer, this, &AFSSurveyTablet::DrawScreen, ScreenDrawSeconds, true);
 }
@@ -183,6 +201,12 @@ void AFSSurveyTablet::DrawScreen()
 	if (LiveScreen)
 	{
 		LiveScreen->Draw(ScreenDrawSeconds);
+	}
+	if (ScreenMaterial)
+	{
+		// Read each time, so the glow can be tuned from the console while holding the tablet.
+		ScreenMaterial->SetVectorParameterValue(TEXT("Emissive Color"),
+		                                        Phosphor * FMath::Max(0.f, CVarTabletScreenGlow.GetValueOnGameThread()));
 	}
 }
 

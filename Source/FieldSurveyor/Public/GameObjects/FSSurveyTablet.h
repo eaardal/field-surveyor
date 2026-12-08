@@ -9,8 +9,9 @@ class FFSTabletLiveScreen;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
-// The Survey Tablet in the hand: a small CRT held before the camera (the arms are not drawn holding
-// it, as with Field Architect's Flowsheet Print). Its screen shows the Survey Map round the player,
+// The Survey Tablet in the hand: a small CRT held before the camera by a grip on either side, in a
+// pair of gloved hands of its own (the game's arms are not drawn holding equipment made only in
+// C++, as with Field Architect's Flowsheet Print). Its screen shows the Survey Map round the player,
 // live (FFSTabletLiveScreen), and it sways with the player's walk (FFSHandSway), in step with the
 // footfalls the game plays. Primary fire opens the same map fullscreen and view-only
 // (UFSSurveyTabletWidget): charted tiles, their nodes, the pins and the player. It cannot sweep,
@@ -51,6 +52,11 @@ protected:
 	// The tablet held before the local player's camera.
 	UPROPERTY(VisibleAnywhere, Category = "Survey Tablet")
 	TObjectPtr<UStaticMeshComponent> Held;
+
+	// The hands holding it, in the tablet's own frame: a mesh of their own, so the item alone goes
+	// on belts.
+	UPROPERTY(VisibleAnywhere, Category = "Survey Tablet")
+	TObjectPtr<UStaticMeshComponent> Hands;
 
 	// The glass's material, showing the live screen's picture.
 	UPROPERTY(Transient)

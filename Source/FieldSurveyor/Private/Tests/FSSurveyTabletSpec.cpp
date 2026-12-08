@@ -77,7 +77,7 @@ void FFSSurveyTabletSpec::Define()
 		          FString(TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256")));
 	});
 
-	It("is held low and right, all of it in a 90 degree view, its screen turned to the eye", [this]()
+	It("is held low in the middle, all of it in a 90 degree view, its screen turned to the eye", [this]()
 	{
 		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
 		const UStaticMesh* Mesh = Tablet->Held->GetStaticMesh();
@@ -100,11 +100,32 @@ void FFSSurveyTabletSpec::Define()
 		}
 		TestTrue(TEXT("all of it in view"), bAllInView);
 		const FVector Middle = At.TransformPosition(FVector(0.0, 0.0, (Bounds.Min.Z + Bounds.Max.Z) / 2.0));
-		TestTrue(TEXT("right of the middle"), Middle.Y > 0.0);
+		TestTrue(TEXT("in the middle"), FMath::Abs(Middle.Y) < 0.5);
 		TestTrue(TEXT("below it"), Middle.Z < 0.0);
+		bool bBelowCrosshair = true;
+		for (int32 Corner = 0; Corner < 8; ++Corner)
+		{
+			const FVector Local((Corner & 1) ? Bounds.Max.X : Bounds.Min.X, (Corner & 2) ? Bounds.Max.Y : Bounds.Min.Y,
+			                    (Corner & 4) ? Bounds.Max.Z : Bounds.Min.Z);
+			bBelowCrosshair &= At.TransformPosition(Local).Z < 0.0;
+		}
+		TestTrue(TEXT("clear of the crosshair"), bBelowCrosshair);
 		// Its screen faces -X in the art.
 		const FVector Screen = At.TransformVector(-FVector::XAxisVector);
 		TestTrue(TEXT("its screen to the eye"), FVector::DotProduct(Screen, -Middle.GetSafeNormal()) > 0.95);
+	});
+
+	It("is held in a pair of gloved hands of its own, which go where it goes and not on belts", [this]()
+	{
+		const AFSSurveyTablet* Tablet = GetDefault<AFSSurveyTablet>();
+		const UStaticMesh* Hands = Tablet->Hands->GetStaticMesh();
+		TestEqual(TEXT("the hands"), Hands ? Hands->GetPathName() : FString(),
+		          FString(TEXT("/FieldSurveyor/Art/Meshes/SM_FSTabletHands.SM_FSTabletHands")));
+		TestTrue(TEXT("held with the tablet"), Tablet->Hands->GetAttachParent() == Tablet->Held);
+		TestTrue(TEXT("in its frame"), Tablet->Hands->GetRelativeTransform().Equals(FTransform::Identity));
+		TestTrue(TEXT("hidden until held"), Tablet->Hands->bHiddenInGame);
+		TestFalse(TEXT("touching nothing"), Tablet->Hands->IsCollisionEnabled());
+		TestTrue(TEXT("not on belts"), GetDefault<UFSSurveyTabletDescriptor>()->mConveyorMesh != Hands);
 	});
 
 	It("shows the map round the player on its glass, which it can draw on", [this]()

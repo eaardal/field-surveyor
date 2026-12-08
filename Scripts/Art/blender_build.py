@@ -976,8 +976,17 @@ DIAL_RADIUS = 2.32
 # Where the game holds it before the camera, in Unreal's terms: its middle forward, right and down
 # of the eye (cm), and its pitch and yaw (degrees), turned to face the eye (C++: HeldOffset,
 # HeldTilt). For the first-person preview.
-HELD_OFFSET = Vector((48.0, 15.0, -10.0))
-HELD_TILT = (-18.0, 15.0)
+HELD_OFFSET = Vector((48.0, 0.0, -12.5))
+HELD_TILT = (-22.0, 0.0)
+# The handles: a steel bar standing off either side of the case, its grip straight for HANDLE_GRIP
+# about the case's middle, then bent round into lugs on the side, HANDLE_RAIL above and below it.
+HANDLE_OUT = 3.6       # the bar's axis from the case's side
+HANDLE_RAIL = 6.5
+HANDLE_BEND = 2.0
+HANDLE_BAR = 0.6
+GRIP_RADIUS = 1.15
+# Where the fingers wrap the grip, index to little finger, about the case's middle.
+FINGERS = ((3.3, 0.95, 228), (1.15, 1.0, 232), (-1.0, 0.95, 222), (-3.15, 0.85, 208))  # height, radius, tip angle
 
 
 def rounded_box(size, centre, cell, radius, segments=6, slot=ATLAS):
@@ -1107,6 +1116,76 @@ def tablet_knob(base, facing, radius, turn):
     return parts
 
 
+def limb(points, radii, cell, sides=12):
+    """A round tube through points, its radius changing from point to point, with round ends: a
+    finger, a sleeve."""
+    points = [Vector(p) for p in points]
+    bm = bmesh.new()
+    tangent = (points[1] - points[0]).normalized()
+    normal = tangent.orthogonal().normalized()
+    rings = []
+    for i, (p, r) in enumerate(zip(points, radii)):
+        ahead = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+        normal = (tangent.rotation_difference(ahead) @ normal).normalized()
+        tangent = ahead
+        side = tangent.cross(normal)
+        rings.append([bm.verts.new(p + r * (math.cos(k * 2 * math.pi / sides) * normal
+                                            + math.sin(k * 2 * math.pi / sides) * side)) for k in range(sides)])
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(sides):
+            bm.faces.new([r0[k], r0[(k + 1) % sides], r1[(k + 1) % sides], r1[k]])
+    # Round ends: a cone of rings closing to a point.
+    for ring, p, r, outward in ((rings[0], points[0], radii[0], -(points[1] - points[0]).normalized()),
+                                (rings[-1], points[-1], radii[-1], (points[-1] - points[-2]).normalized())):
+        last = ring
+        for step in (0.45, 0.8):
+            centre = p + outward * r * step
+            shrink = math.sqrt(max(0.0, 1 - step * step))
+            new = [bm.verts.new(centre + (v.co - p) * shrink) for v in ring]
+            for k in range(sides):
+                bm.faces.new([last[k], last[(k + 1) % sides], new[(k + 1) % sides], new[k]])
+            last = new
+        tip = bm.verts.new(p + outward * r)
+        for k in range(sides):
+            bm.faces.new([last[k], last[(k + 1) % sides], tip])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return Part(bm, cell)
+
+
+def side_handle(side, middle_z):
+    """One of the tablet's two handles, on the side towards +Y (1) or -Y (-1)."""
+    wall = side * CASE.y / 2
+    bar = side * (CASE.y / 2 + HANDLE_OUT)
+    parts = []
+    path = []
+    for top in (1, -1):
+        rail_z = middle_z + top * HANDLE_RAIL
+        parts.append(rounded_box((3.0, 1.6, 2.4), (0, wall + side * 0.5, rail_z), "dark_steel", 0.6, 4))
+        cap = Vector((0, wall + side * 1.3, rail_z))
+        parts.append(lathe([(0.0, 0.3), (0.42, 0.28), (0.85, 0.12), (0.85, 0.0), (0.0, 0.0)], "chrome", 20)
+                     .transform(facing_frame(cap, (0, side, 0))))
+        # Out from the lug, round the bend, down (or up) to the grip's end.
+        leg = [Vector((0, wall + side * 1.0, rail_z)), Vector((0, bar - side * HANDLE_BEND, rail_z))]
+        for k in range(1, 12):
+            a = math.radians(90 * k / 12)
+            leg.append(Vector((0, bar - side * HANDLE_BEND * math.cos(a), rail_z - top * HANDLE_BEND * (1 - math.sin(a)))))
+        leg.append(Vector((0, bar, rail_z - top * HANDLE_BEND)))
+        path.append(leg)
+    parts.append(tube(path[0] + list(reversed(path[1])), HANDLE_BAR, "steel", 18))
+    # The grip, a groove for each finger.
+    grip_l = 2 * (HANDLE_RAIL - HANDLE_BEND) - 0.6
+    profile = [(0.0, -grip_l / 2)]
+    for i in range(49):
+        t = i / 48
+        z = -grip_l / 2 + grip_l * t
+        flare = max(0.0, 1 - min(t, 1 - t) * 10) * 0.2
+        groove = min(abs(z - (f[0] - 0.0)) for f in FINGERS)
+        profile.append((GRIP_RADIUS + 0.12 * min(1.0, groove / 1.05) - 0.06 + flare, z))
+    profile.append((0.0, grip_l / 2))
+    parts.append(lathe(profile, "rubber", 28).transform(Matrix.Translation((0, bar, middle_z))))
+    return parts
+
+
 def survey_tablet():
     c = Vector((0, 0, CASE_MIDDLE_Z))
     front = -CASE.x / 2
@@ -1157,40 +1236,15 @@ def survey_tablet():
     for k in range(5):
         z = c.z - 2.8 + k * 1.4
         parts.append(rounded_box((0.4, 9.0, 0.5), (back + 4.2, 0, z), "slot", 0.2, 2))
-    # The handle: a steel bow, bent smooth, in two lugs on top, with a rubber grip moulded for the
-    # fingers.
-    top = c.z + CASE.z / 2
-    lug_y = CASE.y / 2 - 3.2
-    for y in (lug_y, -lug_y):
-        parts.append(rounded_box((3.0, 2.4, 2.2), (0, y, top + 0.7), "dark_steel", 0.8, 4))
-        side = 1 if y > 0 else -1
-        cap = Vector((0, y + side * 1.2, top + 1.0))
-        parts.append(lathe([(0.0, 0.32), (0.45, 0.3), (0.7, 0.14), (0.7, 0.0), (0.0, 0.0)], "chrome", 20)
-                     .transform(facing_frame(cap, (0, side, 0))))
-    rise, bend = 4.2, 2.0
-    bow = [Vector((0, lug_y, top + 1.0)), Vector((0, lug_y, top + rise - bend))]
-    for k in range(1, 12):
-        a = math.radians(90 * k / 12)
-        bow.append(Vector((0, lug_y - bend + bend * math.cos(a), top + rise - bend + bend * math.sin(a))))
-    bow += [Vector((0, lug_y - bend, top + rise)), Vector((0, -lug_y + bend, top + rise))]
-    for k in range(1, 12):
-        a = math.radians(90 - 90 * k / 12)
-        bow.append(Vector((0, -lug_y + bend - bend * math.cos(a), top + rise - bend + bend * math.sin(a))))
-    bow += [Vector((0, -lug_y, top + rise - bend)), Vector((0, -lug_y, top + 1.0))]
-    parts.append(tube(bow, 0.7, "steel", 20))
-    grip_l = 2 * (lug_y - bend) - 1.0
-    profile = [(0.0, -grip_l / 2)]
-    for i in range(41):
-        t = i / 40
-        flare = max(0.0, 1 - min(t, 1 - t) * 10) * 0.18
-        profile.append((1.2 + 0.1 * math.cos(2 * math.pi * 4 * t) + flare, -grip_l / 2 + grip_l * t))
-    profile.append((0.0, grip_l / 2))
-    parts.append(lathe(profile, "rubber", 28).transform(facing_frame((0, 0, top + rise), (0, 1, 0))))
-    # Screws on the sides, and rubber feet.
+    # The handles, one on either side for both hands: a steel bar bent round from two lugs, with a
+    # rubber grip moulded for the fingers.
+    for side in (1, -1):
+        parts += side_handle(side, c.z)
+    # Screws on the sides, between the handle's lugs, and rubber feet.
     for y in (CASE.y / 2, -CASE.y / 2):
         side = Vector((0, 1 if y > 0 else -1, 0))
         for x in (-3.2, 3.2):
-            for z in (c.z - 5.5, c.z + 5.5):
+            for z in (c.z,):
                 parts.append(lathe([(0.0, 0.22), (0.3, 0.18), (0.38, 0.06), (0.38, 0.0), (0.0, 0.0)], "chrome", 14)
                              .transform(facing_frame((x, y, z), side)))
     for x in (-3.4, 3.4):
@@ -1198,6 +1252,81 @@ def survey_tablet():
             parts.append(lathe([(0.0, 0.0), (1.2, 0.0), (1.4, 0.2), (1.4, FEET), (1.1, FEET + 0.3), (0.0, FEET + 0.3)],
                                "rubber", 20).transform(Matrix.Translation((x, y, 0))))
     return assemble("SM_FSSurveyTablet", parts)
+
+
+def tablet_hands():
+    """The pioneer's gloved hands round the tablet's grips, as the player sees them holding it: a
+    mesh of its own, held with the tablet (AFSSurveyTablet), so the tablet alone is the item on a
+    belt and in its icon. Each hand has its thumb up and its fingers round the far side of its grip,
+    the tips between grip and case, and the forearm reaching back down towards the player."""
+    parts = []
+    middle = CASE_MIDDLE_Z
+    for side in (1, -1):
+        out = Vector((0, side, 0))
+        far = Vector((1, 0, 0))
+        up = Vector((0, 0, 1))
+        axis = Vector((0, side * (CASE.y / 2 + HANDLE_OUT), 0))
+
+        def around(theta, r, z):
+            t = math.radians(theta)
+            return axis + r * (math.cos(t) * out + math.sin(t) * far) + up * (middle + z)
+
+        knuckles = []
+        for i, (z, r, tip) in enumerate(FINGERS):
+            centre = GRIP_RADIUS + r + 0.05
+            # From the knuckle on the grip's outer side round the far side, a little down as it goes.
+            angles = [18, 45, 75, 105, 135, 165, 195, tip]
+            points = [around(a, centre + (0.9 if a == 18 else 0.35 if a == 45 else 0.0), z - 0.35 * (a - 18) / 210)
+                      for a in angles]
+            radii = [r * 1.12, r * 1.06, r, r, r * 0.97, r * 0.94, r * 0.9, r * 0.86]
+            parts.append(limb(points, radii, "glove", 12))
+            # A grippy pad over the fingertip.
+            pad = [points[-1] + (points[-2] - points[-1]) * t for t in (1.1, 0.55, 0.0)]
+            parts.append(limb(pad, [r * 0.93, r * 0.93, r * 0.89], "glove_pad", 12))
+            knuckles.append(around(18, centre + 0.9, z))
+        # The hand's own frame: across it from index to little finger, along it towards the wrist,
+        # and out of its back.
+        across = (knuckles[-1] - knuckles[0]).normalized()
+        along = out * 0.17 - far * 0.98 - up * 0.62
+        along = (along - across * along.dot(across)).normalized()
+        back = along.cross(across)
+        if back.dot(out) < 0:
+            back = -back
+        knuckle_row = (knuckles[0] + knuckles[-1]) / 2
+        length, width, thick = 9.0, 9.2, 3.1
+        palm_at = knuckle_row + along * (length / 2 - 0.6) - back * 0.35
+        frame = Matrix((along, across, back)).transposed()
+        if frame.determinant() < 0:
+            frame = Matrix((along, -across, back)).transposed()
+        frame = Matrix.Translation(palm_at) @ frame.to_4x4()
+        palm = rounded_box((length, width, thick), (0, 0, 0), "glove", 1.4, 5)
+        # Narrower at the wrist than across the knuckles.
+        for v in palm.bm.verts:
+            v.co.y *= 1.0 - 0.3 * max(0.0, (v.co.x + length / 2) / length)
+        parts.append(palm.transform(frame))
+        # The thumb: from the ball of the thumb, round the grip's near side, over the index finger.
+        index_z = FINGERS[0][0]
+        ball = palm_at - across * (width / 2 - 1.6) + along * 0.6 - back * 0.9
+        parts.append(globe(ball, 2.1, "glove", segments=14))
+        thumb = [ball + (around(330, GRIP_RADIUS + 1.6, index_z + 0.9) - ball) * 0.35,
+                 around(318, GRIP_RADIUS + 1.25, index_z + 0.85), around(285, GRIP_RADIUS + 1.08, index_z + 0.75),
+                 around(255, GRIP_RADIUS + 1.04, index_z + 0.7), around(232, GRIP_RADIUS + 1.02, index_z + 0.6)]
+        parts.append(limb(thumb, [1.35, 1.2, 1.1, 1.02, 0.95], "glove", 12))
+        parts.append(globe(around(282, GRIP_RADIUS + 1.12, index_z + 0.75), 1.08, "glove_pad", segments=12))
+        # The wrist bends down to the forearm, which reaches back down towards the player: the glove's
+        # cuff with its orange strap, then the sleeve, its folds and its orange hem.
+        wrist = palm_at + along * (length / 2 - 0.6)
+        down = (along - up * 1.3 - out * 0.15).normalized()
+        bend = wrist + along * 0.9
+        cuff = [wrist - along * 1.2, bend, bend + down * 1.4, bend + down * 3.0]
+        parts.append(limb(cuff, [2.85, 2.95, 3.05, 3.15], "glove", 16))
+        parts.append(limb([bend + down * 0.8, bend + down * 1.8], [3.4, 3.4], "suit_orange", 20))
+        hem = bend + down * 2.9
+        parts.append(limb([hem, hem + down * 1.2], [3.7, 3.75], "suit_orange", 24))
+        sleeve = [hem + down * (1.1 + 4.0 * k) for k in range(8)]
+        radii = [3.55 + 0.1 * k + (0.16 if k % 2 else 0.0) for k in range(8)]
+        parts.append(limb(sleeve, radii, "suit", 24))
+    return assemble("SM_FSTabletHands", parts)
 
 
 def held_transform():
@@ -1213,19 +1342,23 @@ def held_transform():
     return Matrix.Translation(flip @ HELD_OFFSET) @ rotation @ Matrix.Translation((0, 0, -CASE_MIDDLE_Z))
 
 
-def shoot_held(scene, tablet, path):
-    """The tablet as the player sees it held: from the eye, with the game's 90 degree field of view
-    across a 16:9 screen."""
-    held = tablet.copy()
-    held.matrix_world = held_transform()
-    scene.collection.objects.link(held)
-    only(scene, [held])
+def shoot_held(scene, objects, path, aim=(1, 0, 0), fov=90):
+    """The tablet as the player sees it held, in their hands: from the eye, with the game's 90
+    degree field of view across a 16:9 screen; or, aimed somewhere else (in Unreal's camera frame)
+    and narrower, a close look from the same eye."""
+    held = []
+    for obj in objects:
+        copy = obj.copy()
+        copy.matrix_world = held_transform()
+        scene.collection.objects.link(copy)
+        held.append(copy)
+    only(scene, held)
     cam_data = bpy.data.cameras.new("Eye")
     cam_data.sensor_fit = "HORIZONTAL"
-    cam_data.angle = math.radians(90)
+    cam_data.angle = math.radians(fov)
     cam_data.clip_start = 1
     cam = bpy.data.objects.new("Eye", cam_data)
-    cam.rotation_euler = Vector((1, 0, 0)).to_track_quat("-Z", "Y").to_euler()
+    cam.rotation_euler = Vector((aim[0], -aim[1], aim[2])).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(cam)
     scene.camera = cam
     scene.render.resolution_x, scene.render.resolution_y = 960, 540
@@ -1234,7 +1367,8 @@ def shoot_held(scene, tablet, path):
     bpy.ops.render.render(write_still=True)
     scene.render.film_transparent = True
     bpy.data.objects.remove(cam)
-    bpy.data.objects.remove(held)
+    for copy in held:
+        bpy.data.objects.remove(copy)
 
 
 # ---------------------------------------------------------------- export and render
@@ -1331,6 +1465,7 @@ def main():
         "SM_FSSurveyDish": survey_dish(),
         "SM_FSSurveyLamp": survey_lamp(),
         "SM_FSSurveyTablet": survey_tablet(),
+        "SM_FSTabletHands": tablet_hands(),
     }
     lit_lamp = survey_lamp(lit=True)[0]
     for name, objects in models.items():
@@ -1403,7 +1538,15 @@ def main():
               frame=(Vector((-6, -10.6, CASE_MIDDLE_Z)), 5.5))
         shoot(scene, tablet, os.path.join(OUT, "Preview_SM_FSSurveyTablet_Corner.png"), 768, 215, 25,
               frame=(Vector((-6, 11, CASE_MIDDLE_Z + 6)), 5.0))
-        shoot_held(scene, tablet[0], os.path.join(OUT, "Preview_SM_FSSurveyTablet_Held.png"))
+        hands = models["SM_FSTabletHands"]
+        shoot_held(scene, [tablet[0], hands[0]], os.path.join(OUT, "Preview_SM_FSSurveyTablet_Held.png"))
+        shoot_held(scene, [tablet[0], hands[0]], os.path.join(OUT, "Preview_SM_FSTabletHands_Eye.png"),
+                   aim=(46, 22, -15), fov=34)
+        only(scene, tablet + hands)
+        for i, (yaw, pitch) in enumerate(((180, 20), (215, 30), (120, 15))):
+            shoot(scene, tablet + hands, os.path.join(OUT, "Preview_SM_FSTabletHands_%d.png" % i), 768, yaw, pitch)
+        shoot(scene, tablet + hands, os.path.join(OUT, "Preview_SM_FSTabletHands_Grip.png"), 768, 235, 20,
+              frame=(Vector((0, -(CASE.y / 2 + HANDLE_OUT), CASE_MIDDLE_Z)), 8.0))
 
 
 main()
