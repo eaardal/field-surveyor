@@ -1,5 +1,6 @@
 #include "Presentation/SFSMapPanels.h"
 
+#include "Domain/Bearing.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/FSResourceInfo.h"
 #include "Presentation/FSUiStyle.h"
@@ -342,6 +343,155 @@ FText SFSSelectionPanel::NodeText() const
 		}
 	}
 	return Text.ToText();
+}
+
+void SFSRoutePanel::Construct(const FArguments& InArgs)
+{
+	State = InArgs._State;
+	OnRemove = InArgs._OnRemove;
+	OnClear = InArgs._OnClear;
+	const TSharedPtr<FFSMapState> Shared = State;
+	ChildSlot
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			FSUi::Heading(LOCTEXT("Route", "ROUTE"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
+		[
+			SAssignNew(Rows, SVerticalBox)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Font(FSUiStyle::Font(10, true))
+				.ColorAndOpacity(FSUiStyle::Dim)
+				.Text_Lambda([Shared]()
+				{
+					if (!Shared || Shared->Route.IsEmpty() || !Shared->Player)
+					{
+						return FText();
+					}
+					return FText::Format(LOCTEXT("RouteLength", "{0} in all"), FSResourceInfo::DistanceText(Shared->Route.LengthFrom(*Shared->Player)));
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				FSUi::Button(LOCTEXT("ClearRoute", "Clear route"), FOnClicked::CreateLambda([this]()
+				{
+					OnClear.ExecuteIfBound();
+					return FReply::Handled();
+				}), TAttribute<bool>::CreateLambda([Shared]() { return Shared && !Shared->Route.IsEmpty(); }))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
+		[
+			FSUi::Note(LOCTEXT("RouteHint", "Click the map to add a waypoint, at a node or any spot; right-click one to remove it. "
+			                                "The tablet's screen leads you along the route in order, and a waypoint drops off "
+			                                "when you come within 20 m of it."))
+		]
+	];
+	Rebuild();
+}
+
+void SFSRoutePanel::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	Rebuild();
+}
+
+void SFSRoutePanel::Rebuild()
+{
+	if (!State || !Rows || (bListed && Listed == State->Route))
+	{
+		return;
+	}
+	Listed = State->Route;
+	bListed = true;
+	Rows->ClearChildren();
+	if (Listed.IsEmpty())
+	{
+		Rows->AddSlot().AutoHeight()
+		[
+			SNew(STextBlock).Text(LOCTEXT("NoWaypoints", "No waypoints yet.")).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
+		];
+		return;
+	}
+	for (int32 Index = 0; Index < static_cast<int32>(Listed.Count()); ++Index)
+	{
+		const FLinearColor Color = Index == 0 ? FSUiStyle::Selection : FSUiStyle::Phosphor;
+		Rows->AddSlot().AutoHeight().Padding(0.f, 2.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 8.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(18.f)
+				[
+					SNew(STextBlock).Text(FText::AsNumber(Index + 1)).Font(FSUiStyle::Font(11, true)).ColorAndOpacity(Color)
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(WaypointName(Listed.Waypoints()[Index])).Font(FSUiStyle::Font(10)).ColorAndOpacity(Color)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f)
+			[
+				SNew(STextBlock)
+				.Text_Lambda([this, Index]() { return DistanceTo(Index); })
+				.Font(FSUiStyle::Font(10, true))
+				.ColorAndOpacity(FSUiStyle::Dim)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SButton)
+				.ButtonStyle(&FSUiStyle::Button())
+				.ToolTipText(LOCTEXT("RemoveWaypoint", "Remove this waypoint"))
+				.OnClicked_Lambda([this, Index]()
+				{
+					OnRemove.ExecuteIfBound(Index);
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("\u00D7"))).Font(FSUiStyle::Font(10, true)).ColorAndOpacity(FSUiStyle::Phosphor)
+				]
+			]
+		];
+	}
+}
+
+FText SFSRoutePanel::WaypointName(const Domain::Waypoint& Waypoint) const
+{
+	if (Waypoint.IsNode())
+	{
+		const Domain::Node* Node = State ? State->FindNode(Waypoint.Node) : nullptr;
+		return Node ? FText::Format(LOCTEXT("NodeWaypoint", "{0}, {1}"), FSResourceInfo::Name(Node->Resource),
+		                            FSResourceInfo::PurityName(Node->Purity))
+		            : LOCTEXT("UnknownNodeWaypoint", "A node");
+	}
+	const std::optional<Domain::Tile> Tile = State && State->Grid ? State->Grid->TileAt(Waypoint.At) : std::nullopt;
+	return Tile ? FText::Format(LOCTEXT("SpotWaypoint", "A spot in {0}"), FText::FromString(FSResourceInfo::TileName(*Tile)))
+	            : LOCTEXT("SpotWaypointOffMap", "A spot");
+}
+
+FText SFSRoutePanel::DistanceTo(int32 Index) const
+{
+	if (!State || !State->Player || Index < 0 || Index >= static_cast<int32>(State->Route.Count()))
+	{
+		return FText();
+	}
+	double Along = 0.0;
+	Domain::WorldPoint From = *State->Player;
+	for (int32 Leg = 0; Leg <= Index; ++Leg)
+	{
+		const Domain::WorldPoint To = State->Route.Waypoints()[Leg].At;
+		Along += Domain::DistanceCm(From, To);
+		From = To;
+	}
+	return FSResourceInfo::DistanceText(Along);
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -123,6 +123,20 @@ namespace FSResourceInfo
 	{
 		return FString::Printf(TEXT("%c%d"), static_cast<TCHAR>(TEXT('A') + Tile.Column()), Tile.Row() + 1);
 	}
+
+	FText DistanceText(double Cm)
+	{
+		const double Metres = FMath::Max(0.0, Cm / 100.0);
+		if (Metres >= 999.5)
+		{
+			FNumberFormattingOptions OneDecimal;
+			OneDecimal.SetMinimumFractionalDigits(1).SetMaximumFractionalDigits(1);
+			return FText::Format(LOCTEXT("Kilometres", "{0} km"), FText::AsNumber(Metres / 1000.0, &OneDecimal));
+		}
+		// To the metre up close, to ten metres further off.
+		const int32 Shown = Metres < 100.0 ? FMath::RoundToInt32(Metres) : FMath::RoundToInt32(Metres / 10.0) * 10;
+		return FText::Format(LOCTEXT("Metres", "{0} m"), FText::AsNumber(Shown));
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

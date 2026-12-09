@@ -66,6 +66,27 @@ void FFSSurveyMapSpec::Define()
 			View.PanBy(FVector2D(5000.0, 0.0), MapWidget);
 			TestEqual(TEXT("centre kept on the map"), View.Centre.X, 0.0);
 		});
+
+		It("turns the map so that its heading points up the widget, and back", [this]()
+		{
+			FFSMapView View;
+			View.Zoom = 4.0;
+			// Facing east: what lies east of the centre shows straight above it, north to its left.
+			View.Heading = 90.0;
+			const FVector2D Middle(300.0, 200.0);
+			const FVector2D East = View.ToLocal(View.Centre + FVector2D(0.1, 0.0), MapWidget);
+			const FVector2D North = View.ToLocal(View.Centre + FVector2D(0.0, -0.1), MapWidget);
+			TestTrue(TEXT("east is up"), FMath::IsNearlyEqual(East.X, Middle.X, 1e-6) && East.Y < Middle.Y);
+			TestTrue(TEXT("north is to the left"), FMath::IsNearlyEqual(North.Y, Middle.Y, 1e-6) && North.X < Middle.X);
+			TestTrue(TEXT("a direction turns the same way"),
+			         View.ToLocalDirection(FVector2D(1.0, 0.0)).Equals(FVector2D(0.0, -1.0), 1e-9));
+			const FVector2D Point(0.47, 0.61);
+			TestTrue(TEXT("back again"), View.ToMap(View.ToLocal(Point, MapWidget), MapWidget).Equals(Point, 1e-9));
+			// Dragging the map down the widget moves the view up it: the way the player faces.
+			const FVector2D Before = View.Centre;
+			View.PanBy(FVector2D(0.0, 40.0), MapWidget);
+			TestTrue(TEXT("drags along the heading"), View.Centre.X > Before.X && FMath::IsNearlyEqual(View.Centre.Y, Before.Y, 1e-9));
+		});
 	});
 
 	Describe("fog of war", [this]()

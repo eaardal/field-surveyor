@@ -4,6 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 #include "Domain/Ids.h"
+#include "Domain/Route.h"
 
 class FFSMapState;
 class SVerticalBox;
@@ -66,4 +67,37 @@ public:
 
 private:
 	TSharedPtr<FFSMapState> State;
+};
+
+// A Survey Tablet's route: each waypoint in order, how far along the route from the player it
+// lies, and a button that removes it; how long the whole route is, and a button that clears it.
+// The rows are made again when the route changes.
+class SFSRoutePanel : public SCompoundWidget
+{
+public:
+	DECLARE_DELEGATE_OneParam(FOnRemove, int32);
+
+	SLATE_BEGIN_ARGS(SFSRoutePanel) {}
+		SLATE_ARGUMENT(TSharedPtr<FFSMapState>, State)
+		SLATE_EVENT(FOnRemove, OnRemove)
+		SLATE_EVENT(FSimpleDelegate, OnClear)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
+
+	// A waypoint as the list names it: a node's resource and purity, or the tile a spot is in.
+	FText WaypointName(const FieldSurveyor::Domain::Waypoint& Waypoint) const;
+	// How far along the route from the player the waypoint lies; empty where the player is not known.
+	FText DistanceTo(int32 Index) const;
+	// Remakes the rows when the route has changed.
+	void Rebuild();
+
+private:
+	TSharedPtr<FFSMapState> State;
+	FOnRemove OnRemove;
+	FSimpleDelegate OnClear;
+	TSharedPtr<SVerticalBox> Rows;
+	FieldSurveyor::Domain::Route Listed;
+	bool bListed = false;
 };

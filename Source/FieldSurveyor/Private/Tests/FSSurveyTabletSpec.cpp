@@ -19,8 +19,13 @@
 #include "Misc/AutomationTest.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/SFSSurveyMap.h"
+#include "Presentation/SFSMapPanels.h"
 #include "Presentation/SFSSurveyScreen.h"
+#include "Presentation/SFSTabletScope.h"
 #include "Presentation/SFSTabletScreen.h"
+#include "Infrastructure/FSText.h"
+#include "Resources/FGResourceDescriptor.h"
+#include "Resources/FGResourceNode.h"
 #include "Survey/FSSurveySubsystem.h"
 #include "Unlocks/FGUnlockRecipe.h"
 
@@ -242,6 +247,92 @@ void FFSSurveyTabletSpec::Define()
 			const FProperty* Route = AFSSurveyTablet::StaticClass()->FindPropertyByName(TEXT("mRoute"));
 			TestTrue(TEXT("replicated"), Route && Route->HasAnyPropertyFlags(CPF_Net));
 		});
+	});
+
+	It("turns its glass with the player, the way they face up, with the compass and the next waypoint", [this]()
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		World->SpawnActor<AFSSurveySubsystem>();
+		APlayerController* Player = PlacePlayer(World);
+		FFSTabletLiveScreen Screen(Player);
+		// 340 m east of the player, who looks east.
+		Domain::Route Route;
+		(void)Route.Add({{30000.0 + 34000.0, -42000.0}, {}});
+		Screen.Draw(0.1f, Route);
+		const TSharedPtr<FFSMapState> State = Screen.MapState();
+		const FVector2D Glass(FFSTabletLiveScreen::Size);
+		TestEqual(TEXT("east up"), State->View.Heading, 90.0);
+		TestEqual(TEXT("reads east"), Screen.ScopeWidget()->HeadingText(), FString(TEXT("090\u00B0 E")));
+		TestEqual(TEXT("the next waypoint"), Screen.ScopeWidget()->NextWaypointText(), FString(TEXT("1 \u00B7 340 m")));
+		const FVector2D Ahead = State->View.ToLocal(State->MapPointOf(Route.Next()->At), Glass);
+		TestTrue(TEXT("straight ahead, up the glass"), FMath::IsNearlyEqual(Ahead.X, Glass.X / 2.0, 0.5) && Ahead.Y < Glass.Y / 2.0);
+		TestTrue(TEXT("north on the left edge"), SFSTabletScope::BearingOnGlass(0.0, State->View.Heading, Glass, 1.0)
+			.Equals(FVector2D(0.0, Glass.Y / 2.0), 1e-6));
+
+		Player->SetControlRotation(FRotator(0.0, -90.0, 0.0));
+		Screen.Draw(0.1f, Route);
+		TestEqual(TEXT("turned to face north"), Screen.ScopeWidget()->HeadingText(), FString(TEXT("000\u00B0 N")));
+		Screen.Draw(0.1f);
+		TestEqual(TEXT("no route, no waypoint"), Screen.ScopeWidget()->NextWaypointText(), FString());
+		World->DestroyWorld(false);
+	});
+
+	It("adds a waypoint where its map is clicked, at a node marker or else the spot, and lists the route", [this]()
+	{
+		UClass* Blueprint = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
+		UClass* Iron = LoadClass<UFGResourceDescriptor>(nullptr, *FSText::From(TabletIron.Value()));
+		if (!TestNotNull(TEXT("node blueprint"), Blueprint) || !TestNotNull(TEXT("iron"), Iron))
+		{
+			return;
+		}
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		AFSSurveySubsystem* Survey = World->SpawnActor<AFSSurveySubsystem>();
+		Survey->UseScannable(Domain::ResourceSet{TabletIron});
+		APlayerController* Player = PlacePlayer(World);
+		AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+		// An iron node 60 m east of the player, on a charted tile.
+		const Domain::WorldPoint At{36000.0, -42000.0};
+		AFGResourceNode* Node = World->SpawnActor<AFGResourceNode>(Blueprint, FTransform(FVector(At.X, At.Y, 0.0)));
+		Node->mResourceClass = Iron;
+		Node->mResourceClassOverride = nullptr;
+		Survey->RefreshNodes();
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 5;
+		(void)Survey->ChartTile(*Survey->Grid().TileAt(At), Payer);
+
+		const TSharedRef<SFSTabletScreen> Opened = SNew(SFSTabletScreen).Player(Player).Tablet(Tablet);
+		Opened->Map()->Refresh(1.f);
+		const TSharedPtr<FFSMapState> State = Opened->MapState();
+		const FVector2D Widget(600.0, 400.0);
+		const FVector2D OnNode = State->View.ToLocal(State->MapPointOf(At), Widget);
+		Opened->Map()->ClickAt(OnNode + FVector2D(2.0, -2.0), Widget);
+		const FVector2D Spot = OnNode + FVector2D(-150.0, 80.0);
+		const Domain::WorldPoint SpotAt = State->WorldPointOf(State->View.ToMap(Spot, Widget));
+		Opened->Map()->ClickAt(Spot, Widget);
+		Opened->Map()->ClickAt(OnNode, Widget);
+
+		const Domain::Route Route = Tablet->CurrentRoute();
+		if (!TestEqual(TEXT("the node once, and the spot"), static_cast<int32>(Route.Count()), 2))
+		{
+			World->DestroyWorld(false);
+			return;
+		}
+		TestTrue(TEXT("first the node, where it is"), Route.Waypoints()[0].IsNode() && Route.Waypoints()[0].At == At);
+		TestTrue(TEXT("then the spot clicked"), !Route.Waypoints()[1].IsNode()
+			&& Domain::DistanceCm(Route.Waypoints()[1].At, SpotAt) < 1.0);
+		TestTrue(TEXT("the screen shows it"), State->Route == Route);
+		TestFalse(TEXT("a click on the tablet selects nothing"), State->SelectedNode.has_value());
+
+		const TSharedPtr<SFSRoutePanel> Listed = Opened->RoutePanel();
+		TestTrue(TEXT("the node by its resource"), Listed->WaypointName(Route.Waypoints()[0]).ToString().Contains(TEXT("Iron")));
+		TestTrue(TEXT("the spot by its tile"), Listed->WaypointName(Route.Waypoints()[1]).ToString().StartsWith(TEXT("A spot in ")));
+		TestEqual(TEXT("60 m to the node"), Listed->DistanceTo(0).ToString(), FString(TEXT("60 m")));
+
+		// A right-click on the node's waypoint removes it.
+		Opened->Map()->RightClickAt(OnNode + FVector2D(3.0, 0.0), Widget);
+		const Domain::Route After = Tablet->CurrentRoute();
+		TestTrue(TEXT("only the spot is left"), After.Count() == 1 && !After.Waypoints()[0].IsNode());
+		World->DestroyWorld(false);
 	});
 
 	It("is one item per stack", [this]()

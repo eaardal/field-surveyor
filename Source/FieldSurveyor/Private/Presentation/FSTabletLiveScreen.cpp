@@ -3,8 +3,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Misc/App.h"
 #include "Presentation/FSMapState.h"
-#include "Presentation/SFSCrtOverlay.h"
 #include "Presentation/SFSSurveyMap.h"
+#include "Presentation/SFSTabletScope.h"
 #include "Slate/WidgetRenderer.h"
 #include "Widgets/SOverlay.h"
 
@@ -28,9 +28,9 @@ FFSTabletLiveScreen::FFSTabletLiveScreen(const UObject* WorldContext)
 		]
 		+ SOverlay::Slot()
 		[
-			SNew(SFSCrtOverlay).Scope(true)
+			SAssignNew(Scope, SFSTabletScope).State(State)
 		];
-	State->CentreOnPlayer(FFSMapView::HandZoom);
+	State->CentreOnPlayer(FFSMapView::HandZoom, true);
 	if (FApp::CanEverRender() && FSlateApplication::IsInitialized())
 	{
 		// Drawn gamma corrected into an sRGB target, as the screenshots are: the material reads it as
@@ -42,10 +42,11 @@ FFSTabletLiveScreen::FFSTabletLiveScreen(const UObject* WorldContext)
 
 FFSTabletLiveScreen::~FFSTabletLiveScreen() = default;
 
-void FFSTabletLiveScreen::Draw(float DeltaSeconds)
+void FFSTabletLiveScreen::Draw(float DeltaSeconds, const FieldSurveyor::Domain::Route& Route)
 {
 	Map->Refresh(DeltaSeconds);
-	State->CentreOnPlayer(FFSMapView::HandZoom);
+	State->Route = Route;
+	State->CentreOnPlayer(FFSMapView::HandZoom, true);
 	if (Renderer && RenderTarget)
 	{
 		Renderer->DrawWidget(RenderTarget.Get(), Root.ToSharedRef(), FVector2D(Size), DeltaSeconds);

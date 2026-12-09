@@ -1,5 +1,6 @@
 #include "Presentation/SFSSurveyMap.h"
 
+#include "Domain/Bearing.h"
 #include "Presentation/FSMapImage.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/FSResourceInfo.h"
@@ -22,12 +23,30 @@ namespace
 	// A claimed node is taken: its marker shows muted, with a check.
 	constexpr float ClaimedOpacity = 0.45f;
 	constexpr float CheckBadgeShare = 0.55f; // of the marker's size
+	// The route: dots this long (and the gaps between them), the legs past the next one dimmer, and
+	// a spot's ring.
+	constexpr float RouteDash = 5.f;
+	constexpr float RouteThickness = 3.f;
+	constexpr float LaterLegOpacity = 0.55f;
+	constexpr float SpotRing = 14.f;
 
 	void Box(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& At,
 	         const FVector2D& Size, const FSlateBrush* Brush, const FLinearColor& Tint)
 	{
 		FSlateDrawElement::MakeBox(Out, Layer,
 		                           Geometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(At))),
+		                           Brush, ESlateDrawEffect::None, Tint);
+	}
+
+	// A box of the size centred on the point, turned clockwise by the angle (a tile, when the map
+	// turns with the player's heading).
+	void TurnedBox(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& Centre,
+	               const FVector2D& Size, double Degrees, const FSlateBrush* Brush, const FLinearColor& Tint)
+	{
+		FSlateDrawElement::MakeBox(Out, Layer,
+		                           Geometry.ToPaintGeometry(FVector2f(Size), FSlateLayoutTransform(FVector2f(Centre - Size / 2.0)),
+		                                                    FSlateRenderTransform(FQuat2f(FMath::DegreesToRadians(static_cast<float>(Degrees)))),
+		                                                    FVector2f(0.5f, 0.5f)),
 		                           Brush, ESlateDrawEffect::None, Tint);
 	}
 
@@ -82,6 +101,8 @@ void SFSSurveyMap::Construct(const FArguments& InArgs)
 	State = InArgs._State;
 	WorldContext = InArgs._WorldContext;
 	TerrainBrightness = FMath::Max(0.f, InArgs._TerrainBrightness);
+	OnPlaceWaypoint = InArgs._OnPlaceWaypoint;
+	OnRemoveWaypoint = InArgs._OnRemoveWaypoint;
 	SetClipping(EWidgetClipping::ClipToBounds);
 	Refresh(0.f);
 }
@@ -118,8 +139,9 @@ int32 SFSSurveyMap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	PaintTiles(AllottedGeometry, OutDrawElements, LayerId + 1);
 	PaintSweeps(AllottedGeometry, OutDrawElements, LayerId + 5);
 	PaintMarkers(AllottedGeometry, OutDrawElements, LayerId + 6);
-	PaintOrientation(AllottedGeometry, OutDrawElements, LayerId + 10);
-	return LayerId + 12;
+	PaintRoute(AllottedGeometry, OutDrawElements, LayerId + 10);
+	PaintOrientation(AllottedGeometry, OutDrawElements, LayerId + 14);
+	return LayerId + 16;
 }
 
 void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const
@@ -127,19 +149,21 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 	const FVector2D Size = Geometry.GetLocalSize();
 	const FFSMapView& View = State->View;
 	const double Step = 1.0 / Domain::GridSize;
+	const FVector2D TileSize(Step * View.Side(Size), Step * View.Side(Size));
 	const FLinearColor Shade(TerrainBrightness, TerrainBrightness, TerrainBrightness, 1.f);
+	auto At = [&](double MapX, double MapY) { return View.ToLocal(FVector2D(MapX, MapY), Size); };
 	for (int32 Index = 0; Index < Domain::TileCount; ++Index)
 	{
 		const Domain::Tile Tile = *Domain::Tile::FromIndex(Index);
-		const FVector2D TopLeft = View.ToLocal(FVector2D(Tile.Column() * Step, Tile.Row() * Step), Size);
-		const FVector2D BottomRight = View.ToLocal(FVector2D((Tile.Column() + 1) * Step, (Tile.Row() + 1) * Step), Size);
-		const FVector2D TileSize = BottomRight - TopLeft;
+		const double West = Tile.Column() * Step;
+		const double North = Tile.Row() * Step;
+		const FVector2D Middle = At(West + Step / 2.0, North + Step / 2.0);
 		const bool bCharted = State->Charted.IsCharted(Tile);
 		const FSlateBrush* Terrain = FSMapImage::TileBrush(Tile);
 		if (bCharted)
 		{
-			Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain ? Terrain : FSUiStyle::Fill(),
-			    Terrain ? TerrainTint * Shade : FSUiStyle::Panel);
+			TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, Terrain ? Terrain : FSUiStyle::Fill(),
+			          Terrain ? TerrainTint * Shade : FSUiStyle::Panel);
 		}
 		else
 		{
@@ -148,42 +172,41 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 			const FSlateBrush* Fog = State->RevealedFog(Tile);
 			if (Terrain && Fog)
 			{
-				Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain, RevealedTerrainTint * Shade);
-				Box(Out, Layer + 1, Geometry, TopLeft, TileSize, Fog, FLinearColor::White);
+				TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, Terrain, RevealedTerrainTint * Shade);
+				TurnedBox(Out, Layer + 1, Geometry, Middle, TileSize, -View.Heading, Fog, FLinearColor::White);
 			}
 			else
 			{
-				Box(Out, Layer, Geometry, TopLeft, TileSize, FSUiStyle::Fill(), FSUiStyle::Uncharted);
+				TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, FSUiStyle::Fill(), FSUiStyle::Uncharted);
 			}
 			// The CRT grid: finer lines inside the tile.
 			for (int32 Rule = 1; Rule < UnchartedLinesPerTile; ++Rule)
 			{
-				const double Along = static_cast<double>(Rule) / UnchartedLinesPerTile;
+				const double Along = Step * Rule / UnchartedLinesPerTile;
 				const FLinearColor Fine = FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 0.4f);
-				Line(Out, Layer + 2, Geometry, FVector2D(TopLeft.X + TileSize.X * Along, TopLeft.Y),
-				     FVector2D(TopLeft.X + TileSize.X * Along, BottomRight.Y), Fine);
-				Line(Out, Layer + 2, Geometry, FVector2D(TopLeft.X, TopLeft.Y + TileSize.Y * Along),
-				     FVector2D(BottomRight.X, TopLeft.Y + TileSize.Y * Along), Fine);
+				Line(Out, Layer + 2, Geometry, At(West + Along, North), At(West + Along, North + Step), Fine);
+				Line(Out, Layer + 2, Geometry, At(West, North + Along), At(West + Step, North + Along), Fine);
 			}
 		}
-		Label(Out, Layer + 3, Geometry, TopLeft + FVector2D(4.0, 3.0), FSResourceInfo::TileName(Tile),
+		Label(Out, Layer + 3, Geometry, At(West, North) + FVector2D(4.0, 3.0), FSResourceInfo::TileName(Tile),
 		      bCharted ? FSUiStyle::Selection : FSUiStyle::Dim);
 	}
 	// The grid between tiles.
 	for (int32 Rule = 0; Rule <= Domain::GridSize; ++Rule)
 	{
 		const double Along = Rule * Step;
-		Line(Out, Layer + 3, Geometry, View.ToLocal(FVector2D(Along, 0.0), Size), View.ToLocal(FVector2D(Along, 1.0), Size),
-		     FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
-		Line(Out, Layer + 3, Geometry, View.ToLocal(FVector2D(0.0, Along), Size), View.ToLocal(FVector2D(1.0, Along), Size),
-		     FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
+		Line(Out, Layer + 3, Geometry, At(Along, 0.0), At(Along, 1.0), FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
+		Line(Out, Layer + 3, Geometry, At(0.0, Along), At(1.0, Along), FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
 	}
 	if (State->SelectedTile)
 	{
 		const Domain::Tile Tile = *State->SelectedTile;
-		const FVector2D TopLeft = View.ToLocal(FVector2D(Tile.Column() * Step, Tile.Row() * Step), Size);
-		const FVector2D BottomRight = View.ToLocal(FVector2D((Tile.Column() + 1) * Step, (Tile.Row() + 1) * Step), Size);
-		Shape(Out, Layer + 3, Geometry, TopLeft, BottomRight - TopLeft, false, false, FSUiStyle::Selection);
+		const double West = Tile.Column() * Step;
+		const double North = Tile.Row() * Step;
+		TArray<FVector2f> Outline{FVector2f(At(West, North)), FVector2f(At(West + Step, North)), FVector2f(At(West + Step, North + Step)),
+		                          FVector2f(At(West, North + Step)), FVector2f(At(West, North))};
+		FSlateDrawElement::MakeLines(Out, Layer + 3, Geometry.ToPaintGeometry(), Outline, ESlateDrawEffect::None, FSUiStyle::Selection,
+		                             true, 2.f);
 	}
 }
 
@@ -271,6 +294,103 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 	}
 }
 
+void SFSSurveyMap::PaintRoute(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const
+{
+	const Domain::Route& Route = State->Route;
+	if (Route.IsEmpty())
+	{
+		return;
+	}
+	const FVector2D Size = Geometry.GetLocalSize();
+	auto Local = [&](const Domain::WorldPoint& Point) { return FVector2f(State->View.ToLocal(State->MapPointOf(Point), Size)); };
+	// A dotted line from the player to the next waypoint, then on, dimmer, through the rest. Each
+	// dash lies on a darker, wider one, so that it reads on bright terrain as on dark.
+	auto Dashes = [&](TArray<FVector2f> Points, float Opacity)
+	{
+		FSlateDrawElement::MakeDashedLines(Out, Layer, Geometry.ToPaintGeometry(), TArray<FVector2f>(Points), ESlateDrawEffect::None,
+		                                   FSUiStyle::Screen.CopyWithNewOpacity(0.85f * Opacity), RouteThickness + 3.f, RouteDash);
+		FSlateDrawElement::MakeDashedLines(Out, Layer + 1, Geometry.ToPaintGeometry(), MoveTemp(Points), ESlateDrawEffect::None,
+		                                   FSUiStyle::Selection.CopyWithNewOpacity(Opacity), RouteThickness, RouteDash);
+	};
+	const std::vector<Domain::Waypoint>& Waypoints = Route.Waypoints();
+	if (State->Player)
+	{
+		Dashes({Local(*State->Player), Local(Waypoints[0].At)}, 1.f);
+	}
+	if (Waypoints.size() > 1)
+	{
+		TArray<FVector2f> Later;
+		for (const Domain::Waypoint& Waypoint : Waypoints)
+		{
+			Later.Add(Local(Waypoint.At));
+		}
+		Dashes(MoveTemp(Later), LaterLegOpacity);
+	}
+	// Each waypoint: a ring round its node's marker, or round the spot, and its number in order on
+	// a dark tag above and to the left, clear of the marker's own label on the right.
+	const float Marker = MarkerSize(State->View.Zoom);
+	for (size_t Index = 0; Index < Waypoints.size(); ++Index)
+	{
+		const FVector2D At(Local(Waypoints[Index].At));
+		const float Side = Waypoints[Index].IsNode() ? Marker + 10.f : SpotRing;
+		const FLinearColor Color = Index == 0 ? FSUiStyle::Selection : FSUiStyle::Selection.CopyWithNewOpacity(0.8f);
+		const FVector2D Box(Side, Side);
+		if (!Waypoints[Index].IsNode())
+		{
+			Shape(Out, Layer + 2, Geometry, At - Box / 2.0, Box, true, true, FSUiStyle::Screen);
+		}
+		Shape(Out, Layer + 2, Geometry, At - Box / 2.0, Box, false, true, Color);
+		const FString Number = FString::FromInt(static_cast<int32>(Index) + 1);
+		const FVector2D Tag(Number.Len() * 7.0 + 8.0, 16.0);
+		const FVector2D TagAt = At + FVector2D(-Side / 2.0 - Tag.X + 2.0, -Side / 2.0 - Tag.Y + 2.0);
+		Shape(Out, Layer + 2, Geometry, TagAt, Tag, true, false, FSUiStyle::Screen.CopyWithNewOpacity(0.9f));
+		Shape(Out, Layer + 2, Geometry, TagAt, Tag, false, false, Color);
+		Label(Out, Layer + 3, Geometry, TagAt + FVector2D(4.0, 0.0), Number, Color, 10);
+	}
+}
+
+std::optional<int32> SFSSurveyMap::WaypointAt(const FVector2D& Local, const FVector2D& Size) const
+{
+	if (!State || !State->HasSurvey() || State->Route.IsEmpty())
+	{
+		return std::nullopt;
+	}
+	// Within a marker's reach of the cursor, measured on the ground.
+	const double ReachPixels = MarkerSize(State->View.Zoom) / 2.0 + 6.0;
+	const Domain::WorldPoint Under = State->WorldPointOf(State->View.ToMap(Local, Size));
+	const double ReachCm = Domain::DistanceCm(Under, State->WorldPointOf(State->View.ToMap(Local + FVector2D(ReachPixels, 0.0), Size)));
+	const std::optional<size_t> Near = State->Route.WaypointNear(Under, ReachCm);
+	return Near ? std::optional<int32>(static_cast<int32>(*Near)) : std::nullopt;
+}
+
+void SFSSurveyMap::ClickAt(const FVector2D& Local, const FVector2D& Size)
+{
+	if (!OnPlaceWaypoint.IsBound())
+	{
+		SelectAt(Local, Size);
+		return;
+	}
+	if (!State || !State->HasSurvey())
+	{
+		return;
+	}
+	// A waypoint at the node under the cursor, else at the spot.
+	if (const Domain::Node* Picked = NodeAt(Local, Size))
+	{
+		OnPlaceWaypoint.Execute(Domain::Waypoint{Picked->Location, Picked->Id});
+		return;
+	}
+	OnPlaceWaypoint.Execute(Domain::Waypoint{State->WorldPointOf(State->View.ToMap(Local, Size)), Domain::NodeId{}});
+}
+
+void SFSSurveyMap::RightClickAt(const FVector2D& Local, const FVector2D& Size)
+{
+	if (const std::optional<int32> Index = OnRemoveWaypoint.IsBound() ? WaypointAt(Local, Size) : std::nullopt)
+	{
+		OnRemoveWaypoint.Execute(*Index);
+	}
+}
+
 void SFSSurveyMap::PaintOrientation(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const
 {
 	const FVector2D Size = Geometry.GetLocalSize();
@@ -296,7 +416,8 @@ void SFSSurveyMap::PaintOrientation(const FGeometry& Geometry, FSlateWindowEleme
 		const FVector2D At = Mark(State->MapPointOf(*State->Player), 12.f, true, FLinearColor::White, TEXT("YOU"));
 		// Which way they look: yaw 0 faces east (+X), and +Y runs down the map.
 		const double Yaw = FMath::DegreesToRadians(State->PlayerYaw);
-		Line(Out, Layer + 1, Geometry, At, At + FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)) * 16.0, FLinearColor::White, 2.f);
+		Line(Out, Layer + 1, Geometry, At, At + State->View.ToLocalDirection(FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw))) * 16.0,
+		     FLinearColor::White, 2.f);
 	}
 }
 
@@ -401,7 +522,11 @@ FReply SFSSurveyMap::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointer
 	}
 	if (!bDragging && MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
-		SelectAt(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()), MyGeometry.GetLocalSize());
+		ClickAt(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()), MyGeometry.GetLocalSize());
+	}
+	else if (!bDragging && MouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
+	{
+		RightClickAt(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()), MyGeometry.GetLocalSize());
 	}
 	bDragging = false;
 	return FReply::Handled().ReleaseMouseCapture();

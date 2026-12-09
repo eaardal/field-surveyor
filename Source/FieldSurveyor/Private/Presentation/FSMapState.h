@@ -9,6 +9,7 @@
 #include "Domain/MapVisibility.h"
 #include "Domain/Node.h"
 #include "Domain/PinBoard.h"
+#include "Domain/Route.h"
 #include "Domain/SurveyGrid.h"
 #include "Domain/Sweep.h"
 #include "Domain/Tile.h"
@@ -36,8 +37,9 @@ public:
 	bool ShowsSweeps() const { return bShowSweeps; }
 	bool HasSurvey() const { return Grid.has_value(); }
 
-	// Sets the view on the player, at the zoom: where they are not known, the view stays.
-	void CentreOnPlayer(double Zoom);
+	// Sets the view on the player, at the zoom: where they are not known, the view stays. Heading
+	// up turns the map so that the way they face is up; otherwise north is.
+	void CentreOnPlayer(double Zoom, bool bHeadingUp = false);
 
 	// Map points (0..1 across the map) of world points.
 	FVector2D MapPointOf(FieldSurveyor::Domain::WorldPoint Point) const;
@@ -85,6 +87,8 @@ public:
 	TArray<FFSCarriedPrint> CarriedPrints;
 	// Lists these as carried from now on (for specs).
 	void UseCarriedPrints(const TArray<FFSCarriedPrint>& Prints);
+	// A Survey Tablet's route, set by the tablet's screens; empty elsewhere.
+	FieldSurveyor::Domain::Route Route;
 	// The node marker under the cursor, and the cursor on the map widget (set by the map).
 	std::optional<FieldSurveyor::Domain::NodeId> HoveredNode;
 	FVector2D HoverAt = FVector2D::ZeroVector;

@@ -3,14 +3,18 @@
 #include "CoreMinimal.h"
 #include "UObject/StrongObjectPtr.h"
 
+#include "Domain/Route.h"
+
 class FFSMapState;
 class FWidgetRenderer;
 class SWidget;
 class UTextureRenderTarget2D;
 
 // The Survey Tablet's screen as it is held: the Survey Map round the player, who stays in the
-// middle, drawn into a square texture whose middle circle the tablet's round glass shows
-// (AFSSurveyTablet), under a scope's range rings. It is the map the tablet opens, at the same zoom.
+// middle, turned so that the way they face is up, drawn into a square texture whose middle circle
+// the tablet's round glass shows (AFSSurveyTablet). Over it is a scope with the compass round the
+// edge (SFSTabletScope), and the tablet's route as a dotted line. It is the map the tablet opens,
+// at the same zoom.
 class FFSTabletLiveScreen
 {
 public:
@@ -23,16 +27,20 @@ public:
 
 	// The picture; null where nothing can be drawn (a server, or a run without a renderer).
 	UTextureRenderTarget2D* Target() const { return RenderTarget.Get(); }
-	// Reads the survey, moves the view onto the player and draws it again.
-	void Draw(float DeltaSeconds);
+	// Reads the survey, moves the view onto the player, turns it with them and draws it again,
+	// with the tablet's route.
+	void Draw(float DeltaSeconds, const FieldSurveyor::Domain::Route& Route = FieldSurveyor::Domain::Route());
 
 	TSharedPtr<FFSMapState> MapState() const { return State; }
 	// What it draws, for pictures of it.
 	TSharedRef<SWidget> Widget() const { return Root.ToSharedRef(); }
+	// The scope over the map, for specs.
+	TSharedPtr<class SFSTabletScope> ScopeWidget() const { return Scope; }
 
 private:
 	TSharedPtr<FFSMapState> State;
 	TSharedPtr<class SFSSurveyMap> Map;
+	TSharedPtr<class SFSTabletScope> Scope;
 	TSharedPtr<SWidget> Root;
 	TUniquePtr<FWidgetRenderer> Renderer;
 	TStrongObjectPtr<UTextureRenderTarget2D> RenderTarget;

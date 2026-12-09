@@ -96,7 +96,9 @@ namespace FSUi
 	}
 
 	// The screen's title, the map's controls, and a Close button.
-	inline TSharedRef<SWidget> TitleBar(const FText& Title, FSimpleDelegate OnClose)
+	inline TSharedRef<SWidget> TitleBar(const FText& Title, FSimpleDelegate OnClose,
+	                                    const FText& Controls = NSLOCTEXT("FieldSurveyor", "MapControls",
+	                                                                      "Wheel to zoom, drag to pan, click to select."))
 	{
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
@@ -105,7 +107,7 @@ namespace FSUi
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 16.f, 0.f)
 			[
-				Note(NSLOCTEXT("FieldSurveyor", "MapControls", "Wheel to zoom, drag to pan, click to select."))
+				Note(Controls)
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[

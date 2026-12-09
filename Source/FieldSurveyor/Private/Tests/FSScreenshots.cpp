@@ -19,7 +19,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Presentation/FSMapState.h"
+#include "GameObjects/FSSurveyTablet.h"
 #include "Presentation/SFSSurveyMap.h"
+#include "Domain/Bearing.h"
 #include "Presentation/SFSSurveyScreen.h"
 #include "Presentation/SFSTabletScreen.h"
 #include "Presentation/FSTabletLiveScreen.h"
@@ -298,14 +300,36 @@ void FFSShotsSpec::Define()
 		Player->SetPawn(World->SpawnActor<ADefaultPawn>(ADefaultPawn::StaticClass(), FTransform(FVector(At.X, At.Y, 0.0)), Always));
 		Player->SetControlRotation(FRotator(0.0, -45.0, 0.0));
 
+		// A route: the node nearest the player, then the station, then a spot 1.5 km south-east.
+		AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+		const Domain::Node* Nearest = nullptr;
+		for (const Domain::Node& Node : Survey->Nodes())
+		{
+			if (!Nearest || Domain::DistanceCm(At, Node.Location) < Domain::DistanceCm(At, Nearest->Location))
+			{
+				Nearest = &Node;
+			}
+		}
+		if (Nearest)
+		{
+			Tablet->AddWaypoint({Nearest->Location, Nearest->Id});
+		}
+		Tablet->AddWaypoint({{0.0, 0.0}, {}});
+		Tablet->AddWaypoint({{110000.0, 110000.0}, {}});
+
 		// What its glass shows as it is carried, at the size it is drawn.
 		FFSTabletLiveScreen Live(Player);
 		Reveal(*Live.MapState());
-		Live.Draw(0.1f);
+		Live.Draw(0.1f, Tablet->CurrentRoute());
 		FSShots::Shoot(*this, Live.Widget(), TEXT("tablet-hand"), FFSTabletLiveScreen::Size);
+		// With the next waypoint beyond the glass, a mark on the rim points to it.
+		Domain::Route Far;
+		(void)Far.Add({{At.X + 70000.0, At.Y + 40000.0}, {}});
+		Live.Draw(0.1f, Far);
+		FSShots::Shoot(*this, Live.Widget(), TEXT("tablet-hand-far"), FFSTabletLiveScreen::Size);
 
 		// And the map it opens.
-		const TSharedRef<SFSTabletScreen> Opened = SNew(SFSTabletScreen).Player(Player);
+		const TSharedRef<SFSTabletScreen> Opened = SNew(SFSTabletScreen).Player(Player).Tablet(Tablet);
 		Reveal(*Opened->MapState());
 		FSShots::Shoot(*this, Opened, TEXT("tablet-opened"));
 	});

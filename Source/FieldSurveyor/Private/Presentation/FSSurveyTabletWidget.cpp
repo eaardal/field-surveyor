@@ -1,5 +1,6 @@
 #include "Presentation/FSSurveyTabletWidget.h"
 
+#include "GameObjects/FSSurveyTablet.h"
 #include "Presentation/SFSTabletScreen.h"
 
 UFSSurveyTabletWidget::UFSSurveyTabletWidget(const FObjectInitializer& ObjectInitializer)
@@ -23,6 +24,8 @@ TSharedRef<SWidget> UFSSurveyTabletWidget::RebuildWidget()
 {
 	return SNew(SFSTabletScreen)
 		.Player(GetOwningPlayer())
+		// The tablet the player opened it from (AFSSurveyTablet::OpenMap), which keeps the route.
+		.Tablet(Cast<AFSSurveyTablet>(mInteractObject))
 		.OnClose_Lambda([WeakThis = TWeakObjectPtr<UFSSurveyTabletWidget>(this)]()
 		{
 			if (WeakThis.IsValid())

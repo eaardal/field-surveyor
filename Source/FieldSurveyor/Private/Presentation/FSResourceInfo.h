@@ -24,4 +24,6 @@ namespace FSResourceInfo
 	FLinearColor PurityColor(FieldSurveyor::Domain::Purity Purity);
 	FText KindName(FieldSurveyor::Domain::NodeKind Kind);
 	FString TileName(FieldSurveyor::Domain::Tile Tile);
+	// A distance on the ground as the screens show it: "85 m", "340 m", "1.2 km".
+	FText DistanceText(double Cm);
 }

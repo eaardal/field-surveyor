@@ -360,7 +360,7 @@ void AFSSurveyTablet::DrawScreen()
 {
 	if (LiveScreen)
 	{
-		LiveScreen->Draw(ScreenDrawSeconds);
+		LiveScreen->Draw(ScreenDrawSeconds, CurrentRoute());
 	}
 	if (ScreenMaterial)
 	{

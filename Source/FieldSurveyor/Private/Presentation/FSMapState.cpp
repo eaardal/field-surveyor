@@ -1,5 +1,7 @@
 #include "Presentation/FSMapState.h"
 
+#include "Domain/Bearing.h"
+
 #include "Infrastructure/FSWorldReader.h"
 
 #include "FieldSurveyor.h"
@@ -132,12 +134,13 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 	Counts = Domain::CountShown(Nodes, Visibility, Filter, Pins);
 }
 
-void FFSMapState::CentreOnPlayer(double Zoom)
+void FFSMapState::CentreOnPlayer(double Zoom, bool bHeadingUp)
 {
 	if (Player && Grid)
 	{
 		View.Zoom = FMath::Clamp(Zoom, FFSMapView::MinZoom, FFSMapView::MaxZoom);
 		View.Centre = MapPointOf(*Player);
+		View.Heading = bHeadingUp ? Domain::BearingOfYaw(PlayerYaw) : 0.0;
 	}
 }
 
