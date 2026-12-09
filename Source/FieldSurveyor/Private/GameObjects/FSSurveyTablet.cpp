@@ -35,12 +35,15 @@ namespace
 
 	// The glass's material slot, which shows the live picture: its colours, and as its emission
 	// mask the same picture, so the lines glow, in the phosphor's green as strong as
-	// FS.TabletScreenGlow says. 2.5 glared in the game (2026-12-08).
+	// FS.TabletScreenGlow says. The game's material reads the mask from the picture's blue and
+	// multiplies the glow by its Emissive Strenght (5.96), and by day by 0.8 (DayEmisIntenity;
+	// 0.2 at night). So the default 0.15 lights a phosphor line about 0.24 by day. 2.5 glared in
+	// the game (2026-12-08), and 0.5 over the bright map washed the whole glass out to mint (2026-12-09).
 	const TCHAR* const ScreenSlot = TEXT("MI_FSTabletScreen");
 	const FLinearColor Phosphor(0.15f, 1.f, 0.27f);
 	TAutoConsoleVariable<float> CVarTabletScreenGlow(
-		TEXT("FS.TabletScreenGlow"), 0.5f,
-		TEXT("How strongly the Survey Tablet's screen glows in the hand: 0 not at all, 0.5 by default."), ECVF_Default);
+		TEXT("FS.TabletScreenGlow"), 0.15f,
+		TEXT("How strongly the Survey Tablet's screen glows in the hand: 0 not at all, 0.15 by default."), ECVF_Default);
 	constexpr float ScreenDrawSeconds = 0.1f;
 }
 

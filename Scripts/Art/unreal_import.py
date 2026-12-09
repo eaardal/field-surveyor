@@ -34,6 +34,9 @@ RED = unreal.LinearColor(1.0, 0.06, 0.03, 1.0)
 # The work lights' warm white (blender_build.py's WORK_LIGHT; C++ WorkLightColour).
 WARM = unreal.LinearColor(1.0, 0.76, 0.44, 1.0)
 DARK = unreal.LinearColor(0.0, 0.0, 0.0, 1.0)
+# The tablet's glass glows a good deal less: the game's material multiplies the glow by 5.96, and
+# the whole picture is its mask. The same as FS.TabletScreenGlow's default in the hand (AFSSurveyTablet).
+TABLET_GLOW = 0.15
 
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 library = unreal.EditorAssetLibrary
@@ -184,8 +187,10 @@ def main():
         "ReflectionMap": texture("T_FSTabletScreen_MRE", tex, False, tc.TC_MASKS),
         "Normal": texture("T_FSFlat_N", tex, False, tc.TC_NORMALMAP, flip_green=True),
     }
-    slots["MI_FSTabletScreen"] = material_instance("MI_FSTabletScreen", PAINTABLE_GLOW, screen,
-                                                   {"Emissive Color": PHOSPHOR})
+    slots["MI_FSTabletScreen"] = material_instance(
+        "MI_FSTabletScreen", PAINTABLE_GLOW, screen,
+        {"Emissive Color": unreal.LinearColor(PHOSPHOR.r * TABLET_GLOW, PHOSPHOR.g * TABLET_GLOW,
+                                              PHOSPHOR.b * TABLET_GLOW, 1.0)})
     material_instance("MI_FSLampRed", PAINTABLE_GLOW, textures, {"Emissive Color": RED})
     # The station's work lights' lenses, lit while it has power.
     material_instance("MI_FSWorkLight", PAINTABLE_GLOW, textures, {"Emissive Color": WARM})

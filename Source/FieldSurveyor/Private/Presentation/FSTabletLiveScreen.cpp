@@ -10,13 +10,21 @@
 
 const FIntPoint FFSTabletLiveScreen::Size(512, 512);
 
+namespace
+{
+	// The glass glows with what is drawn on it (AFSSurveyTablet), so the game's map image is drawn
+	// dark, a fifth as bright as on the station's screen: the grid, markers and labels read over it.
+	// As bright as there, the whole glass glowed mint and hid them (2026-12-09).
+	constexpr float HandTerrainBrightness = 0.2f;
+}
+
 FFSTabletLiveScreen::FFSTabletLiveScreen(const UObject* WorldContext)
 {
 	State = MakeShared<FFSMapState>(false);
 	Root = SNew(SOverlay)
 		+ SOverlay::Slot()
 		[
-			SAssignNew(Map, SFSSurveyMap).State(State).WorldContext(WorldContext)
+			SAssignNew(Map, SFSSurveyMap).State(State).WorldContext(WorldContext).TerrainBrightness(HandTerrainBrightness)
 		]
 		+ SOverlay::Slot()
 		[

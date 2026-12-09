@@ -81,6 +81,7 @@ void SFSSurveyMap::Construct(const FArguments& InArgs)
 {
 	State = InArgs._State;
 	WorldContext = InArgs._WorldContext;
+	TerrainBrightness = FMath::Max(0.f, InArgs._TerrainBrightness);
 	SetClipping(EWidgetClipping::ClipToBounds);
 	Refresh(0.f);
 }
@@ -126,6 +127,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 	const FVector2D Size = Geometry.GetLocalSize();
 	const FFSMapView& View = State->View;
 	const double Step = 1.0 / Domain::GridSize;
+	const FLinearColor Shade(TerrainBrightness, TerrainBrightness, TerrainBrightness, 1.f);
 	for (int32 Index = 0; Index < Domain::TileCount; ++Index)
 	{
 		const Domain::Tile Tile = *Domain::Tile::FromIndex(Index);
@@ -137,7 +139,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		if (bCharted)
 		{
 			Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain ? Terrain : FSUiStyle::Fill(),
-			    Terrain ? TerrainTint : FSUiStyle::Panel);
+			    Terrain ? TerrainTint * Shade : FSUiStyle::Panel);
 		}
 		else
 		{
@@ -146,7 +148,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 			const FSlateBrush* Fog = State->RevealedFog(Tile);
 			if (Terrain && Fog)
 			{
-				Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain, RevealedTerrainTint);
+				Box(Out, Layer, Geometry, TopLeft, TileSize, Terrain, RevealedTerrainTint * Shade);
 				Box(Out, Layer + 1, Geometry, TopLeft, TileSize, Fog, FLinearColor::White);
 			}
 			else

@@ -14,10 +14,13 @@ class FFSMapState;
 class SFSSurveyMap : public SLeafWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SFSSurveyMap) {}
+	SLATE_BEGIN_ARGS(SFSSurveyMap) : _TerrainBrightness(1.f) {}
 		SLATE_ARGUMENT(TSharedPtr<FFSMapState>, State)
 		// What finds the survey and the local player: the player controller.
 		SLATE_ARGUMENT(TWeakObjectPtr<const UObject>, WorldContext)
+		// How bright the game's map image shows under the grid and markers: 1 on the station's
+		// screen, less on the tablet's glowing glass (FFSTabletLiveScreen).
+		SLATE_ARGUMENT(float, TerrainBrightness)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -53,6 +56,7 @@ private:
 
 	TSharedPtr<FFSMapState> State;
 	TWeakObjectPtr<const UObject> WorldContext;
+	float TerrainBrightness = 1.f;
 
 	FVector2D PressedAt = FVector2D::ZeroVector;
 	FVector2D LastAt = FVector2D::ZeroVector;
