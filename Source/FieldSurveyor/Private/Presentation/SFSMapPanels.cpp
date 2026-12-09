@@ -392,7 +392,7 @@ void SFSRoutePanel::Construct(const FArguments& InArgs)
 		[
 			FSUi::Note(LOCTEXT("RouteHint", "Click the map to add a waypoint, at a node or any spot; right-click one to remove it. "
 			                                "The tablet's screen leads you along the route in order, and a waypoint drops off "
-			                                "when you come within 20 m of it."))
+			                                "when you come within twice the size of its ring there."))
 		]
 	];
 	Rebuild();

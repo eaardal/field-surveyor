@@ -112,6 +112,11 @@ float SFSSurveyMap::MarkerSize(double Zoom)
 	return FMath::Clamp(21.f * FMath::Sqrt(static_cast<float>(Zoom)), 21.f, 45.f);
 }
 
+float SFSSurveyMap::WaypointRing(bool bNode, double Zoom)
+{
+	return bNode ? MarkerSize(Zoom) + 10.f : SpotRing;
+}
+
 void SFSSurveyMap::Refresh(float DeltaSeconds)
 {
 	if (State)
@@ -328,11 +333,10 @@ void SFSSurveyMap::PaintRoute(const FGeometry& Geometry, FSlateWindowElementList
 	}
 	// Each waypoint: a ring round its node's marker, or round the spot, and its number in order on
 	// a dark tag above and to the left, clear of the marker's own label on the right.
-	const float Marker = MarkerSize(State->View.Zoom);
 	for (size_t Index = 0; Index < Waypoints.size(); ++Index)
 	{
 		const FVector2D At(Local(Waypoints[Index].At));
-		const float Side = Waypoints[Index].IsNode() ? Marker + 10.f : SpotRing;
+		const float Side = WaypointRing(Waypoints[Index].IsNode(), State->View.Zoom);
 		const FLinearColor Color = Index == 0 ? FSUiStyle::Selection : FSUiStyle::Selection.CopyWithNewOpacity(0.8f);
 		const FVector2D Box(Side, Side);
 		if (!Waypoints[Index].IsNode())

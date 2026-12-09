@@ -4,6 +4,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 #include "Domain/Route.h"
+#include "Domain/SurveyGrid.h"
 
 class FFSMapState;
 class FWidgetRenderer;
@@ -20,6 +21,10 @@ class FFSTabletLiveScreen
 public:
 	// The picture's pixels: the screen's own texture's (Scripts/Art/fs_atlas.py, TABLET_SCREEN).
 	static const FIntPoint Size;
+
+	// How near the holder must come to reach a waypoint: twice the size of its ring on this screen,
+	// so a radius as wide as the ring, measured on the ground at the screen's zoom.
+	static FieldSurveyor::Domain::ArrivalReach ArrivalReach(const FieldSurveyor::Domain::SurveyGrid& Grid);
 
 	// WorldContext finds the survey and the player: the player controller.
 	explicit FFSTabletLiveScreen(const UObject* WorldContext);

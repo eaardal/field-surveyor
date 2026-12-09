@@ -41,10 +41,10 @@ namespace FieldSurveyor::Domain
         return true;
     }
 
-    int Route::Arrive(WorldPoint player)
+    int Route::Arrive(WorldPoint player, ArrivalReach reach)
     {
         int dropped = 0;
-        while (!Stops.empty() && DistanceCm(player, Stops.front().At) <= ReachCm)
+        while (!Stops.empty() && DistanceCm(player, Stops.front().At) <= reach.Of(Stops.front()))
         {
             Stops.erase(Stops.begin());
             ++dropped;

@@ -31,14 +31,23 @@ namespace FieldSurveyor::Domain
         Full,
     };
 
+    // How near across the ground the holder must come to reach a waypoint, by its kind: the
+    // tablet's screen draws a node's waypoint round its marker, larger than a spot's.
+    struct ArrivalReach
+    {
+        double NodeCm = 0.0;
+        double SpotCm = 0.0;
+
+        double Of(const Waypoint& waypoint) const { return waypoint.IsNode() ? NodeCm : SpotCm; }
+    };
+
     // A Survey Tablet's route: waypoints followed in the order they were set. Reaching the first,
-    // within ReachCm across the ground, drops it, and the route leads on to the next. A node is on
-    // a route at most once; a spot may come again.
+    // within its reach, drops it, and the route leads on to the next. A node is on a route at most
+    // once; a spot may come again.
     class FS_CORE_API Route
     {
     public:
         static constexpr std::size_t MostWaypoints = 20;
-        static constexpr double ReachCm = 2000.0;
 
         // A route through the waypoints, in their order: a node named again is left out, and so is
         // every waypoint past MostWaypoints.
@@ -51,7 +60,7 @@ namespace FieldSurveyor::Domain
 
         // Drops the waypoints at the front of the route that the player stands within reach of,
         // and returns how many.
-        int Arrive(WorldPoint player);
+        int Arrive(WorldPoint player, ArrivalReach reach);
 
         // The waypoint nearest the point, within the distance.
         std::optional<std::size_t> WaypointNear(WorldPoint at, double withinCm) const;

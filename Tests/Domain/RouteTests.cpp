@@ -60,14 +60,20 @@ TEST_CASE("A route holds at most 20 waypoints", "[Route]")
     CHECK(route.Count() == 20);
 }
 
-TEST_CASE("Reaching the first waypoint, within 20 m, drops it and the route leads on to the next", "[Route]")
+namespace
+{
+    // 20 m for both kinds of waypoint.
+    constexpr ArrivalReach Within20m{2000.0, 2000.0};
+}
+
+TEST_CASE("Reaching the first waypoint, within its reach, drops it and the route leads on to the next", "[Route]")
 {
     Route route;
     (void)route.Add(Spot(10000.0, 0.0));
     (void)route.Add(Spot(20000.0, 0.0));
-    CHECK(route.Arrive({7950.0, 0.0}) == 0);
+    CHECK(route.Arrive({7950.0, 0.0}, Within20m) == 0);
     CHECK(route.Count() == 2);
-    CHECK(route.Arrive({10000.0, 1999.0}) == 1);
+    CHECK(route.Arrive({10000.0, 1999.0}, Within20m) == 1);
     REQUIRE(route.Count() == 1);
     CHECK(route.Next()->At == WorldPoint{20000.0, 0.0});
 }
@@ -77,7 +83,7 @@ TEST_CASE("Only the first waypoint counts: standing at a later one drops nothing
     Route route;
     (void)route.Add(Spot(10000.0, 0.0));
     (void)route.Add(Spot(0.0, 0.0));
-    CHECK(route.Arrive({0.0, 0.0}) == 0);
+    CHECK(route.Arrive({0.0, 0.0}, Within20m) == 0);
     CHECK(route.Count() == 2);
 }
 
@@ -87,7 +93,7 @@ TEST_CASE("Waypoints at the front that the player stands at all drop at once", "
     (void)route.Add(AtNode(IronNode, 0.0, 0.0));
     (void)route.Add(Spot(500.0, 0.0));
     (void)route.Add(Spot(9000.0, 0.0));
-    CHECK(route.Arrive({200.0, 0.0}) == 2);
+    CHECK(route.Arrive({200.0, 0.0}, Within20m) == 2);
     REQUIRE(route.Count() == 1);
     CHECK(route.Next()->At == WorldPoint{9000.0, 0.0});
 }
@@ -96,10 +102,25 @@ TEST_CASE("Reaching the last waypoint ends the route", "[Route]")
 {
     Route route;
     (void)route.Add(Spot(0.0, 0.0));
-    CHECK(route.Arrive({0.0, 0.0}) == 1);
+    CHECK(route.Arrive({0.0, 0.0}, Within20m) == 1);
     CHECK(route.IsEmpty());
     CHECK(route.Next() == nullptr);
-    CHECK(route.Arrive({0.0, 0.0}) == 0);
+    CHECK(route.Arrive({0.0, 0.0}, Within20m) == 0);
+}
+
+TEST_CASE("A node and a spot each have their own reach", "[Route]")
+{
+    const ArrivalReach reach{10000.0, 2000.0};
+    CHECK(reach.Of(AtNode(IronNode, 0.0, 0.0)) == 10000.0);
+    CHECK(reach.Of(Spot(0.0, 0.0)) == 2000.0);
+
+    Route route;
+    (void)route.Add(AtNode(IronNode, 0.0, 0.0));
+    (void)route.Add(Spot(30000.0, 0.0));
+    CHECK(route.Arrive({9000.0, 0.0}, reach) == 1);
+    CHECK(route.Arrive({27000.0, 0.0}, reach) == 0);
+    CHECK(route.Arrive({28500.0, 0.0}, reach) == 1);
+    CHECK(route.IsEmpty());
 }
 
 TEST_CASE("A waypoint is removed by its place in the route", "[Route]")

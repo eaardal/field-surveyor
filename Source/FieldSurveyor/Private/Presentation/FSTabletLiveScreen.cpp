@@ -10,6 +10,17 @@
 
 const FIntPoint FFSTabletLiveScreen::Size(512, 512);
 
+FieldSurveyor::Domain::ArrivalReach FFSTabletLiveScreen::ArrivalReach(const FieldSurveyor::Domain::SurveyGrid& Grid)
+{
+	FFSMapView Held;
+	Held.Zoom = FFSMapView::HandZoom;
+	// The map is drawn square, its side across the screen's pixels at the hand's zoom.
+	const FieldSurveyor::Domain::WorldBounds& Bounds = Grid.Bounds();
+	const double MapCm = ((Bounds.Max.X - Bounds.Min.X) + (Bounds.Max.Y - Bounds.Min.Y)) / 2.0;
+	const double CmPerPixel = MapCm / Held.Side(FVector2D(Size));
+	return {SFSSurveyMap::WaypointRing(true, Held.Zoom) * CmPerPixel, SFSSurveyMap::WaypointRing(false, Held.Zoom) * CmPerPixel};
+}
+
 namespace
 {
 	// The glass glows with what is drawn on it (AFSSurveyTablet), so the game's map image is drawn

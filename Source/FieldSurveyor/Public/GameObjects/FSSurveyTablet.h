@@ -25,7 +25,8 @@ class UStaticMeshComponent;
 // It keeps a route, which its item saves (its item state, as the game's Resource Scanner keeps
 // what it scans for): waypoints at nodes or any spot, set on the opened map and followed in order.
 // Its screen draws a dotted line along it. The server holds the route and replicates it to the
-// owner, who asks the server to change it; standing within 20 m of the next waypoint drops it.
+// owner, who asks the server to change it. Coming within twice the size of the next waypoint's
+// ring on the screen drops it.
 UCLASS()
 class FIELDSURVEYOR_API AFSSurveyTablet : public AFGEquipment
 {
@@ -61,7 +62,8 @@ public:
 	void AddWaypoint(const FieldSurveyor::Domain::Waypoint& Waypoint);
 	void RemoveWaypoint(int32 Index);
 	void ClearRoute();
-	// On the server: drops the waypoints the player stands within reach of (Domain::Route::Arrive).
+	// On the server: drops the waypoints the player stands within reach of (Domain::Route::Arrive):
+	// twice the size of the waypoint's ring on the tablet's screen (FFSTabletLiveScreen::ArrivalReach).
 	void ArriveAt(FieldSurveyor::Domain::WorldPoint Player);
 
 	// What the item keeps, and the route from what it kept.

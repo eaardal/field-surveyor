@@ -63,6 +63,8 @@ public:
 
 	// A marker's size in pixels at the view's zoom.
 	static float MarkerSize(double Zoom);
+	// The ring round a waypoint of the route, in pixels across: round a node's marker, or a spot's.
+	static float WaypointRing(bool bNode, double Zoom);
 
 private:
 	void PaintTiles(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;

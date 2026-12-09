@@ -10,6 +10,8 @@
 #include "FieldSurveyor.h"
 #include "HAL/IConsoleManager.h"
 #include "Infrastructure/FSText.h"
+#include "Infrastructure/FSWorldReader.h"
+#include "Survey/FSSurveySubsystem.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameObjects/FSArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -184,8 +186,12 @@ void AFSSurveyTablet::Server_ClearRoute_Implementation()
 
 void AFSSurveyTablet::ArriveAt(FieldSurveyor::Domain::WorldPoint Player)
 {
+	// Reached within twice the waypoint's ring on the screen, on the map the screen draws.
+	AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
+	const FieldSurveyor::Domain::SurveyGrid Grid =
+		Survey ? Survey->Grid() : *FieldSurveyor::Domain::SurveyGrid::Over(FFSWorldReader::DefaultMapBounds);
 	FieldSurveyor::Domain::Route Route = CurrentRoute();
-	if (Route.Arrive(Player) > 0)
+	if (Route.Arrive(Player, FFSTabletLiveScreen::ArrivalReach(Grid)) > 0)
 	{
 		KeepRoute(Route);
 	}

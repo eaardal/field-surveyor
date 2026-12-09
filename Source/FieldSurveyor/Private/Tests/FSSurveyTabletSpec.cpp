@@ -205,6 +205,45 @@ void FFSSurveyTabletSpec::Define()
 			World->DestroyWorld(false);
 		});
 
+		It("drops a waypoint within twice the size of its ring on the held glass, a node's larger than a spot's", [this]()
+		{
+			UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+			World->SpawnActor<AFSSurveySubsystem>();
+			APlayerController* Player = PlacePlayer(World);
+			FFSTabletLiveScreen Screen(Player);
+			Screen.Draw(0.1f);
+			const TSharedPtr<FFSMapState> State = Screen.MapState();
+			if (!TestTrue(TEXT("the map and the player"), State->Grid.has_value() && State->Player.has_value()))
+			{
+				World->DestroyWorld(false);
+				return;
+			}
+			const Domain::ArrivalReach Reach = FFSTabletLiveScreen::ArrivalReach(*State->Grid);
+			// On the glass, the reach is as wide as the ring: a circle twice its size round the waypoint.
+			const FVector2D Glass(FFSTabletLiveScreen::Size);
+			const Domain::WorldPoint From = *State->Player;
+			for (const bool bNode : {true, false})
+			{
+				const double ReachCm = bNode ? Reach.NodeCm : Reach.SpotCm;
+				const double Pixels = FVector2D::Distance(State->View.ToLocal(State->MapPointOf(From), Glass),
+				                                          State->View.ToLocal(State->MapPointOf({From.X + ReachCm, From.Y}), Glass));
+				TestEqual(bNode ? TEXT("a node's reach: its ring's width") : TEXT("a spot's reach: its ring's width"), Pixels,
+				          static_cast<double>(SFSSurveyMap::WaypointRing(bNode, FFSMapView::HandZoom)), 0.01);
+			}
+			TestTrue(TEXT("a node's reach is the larger"), Reach.NodeCm > Reach.SpotCm);
+
+			AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+			Tablet->AddWaypoint({{Reach.SpotCm * 1.1, 0.0}, {}});
+			Tablet->ArriveAt({0.0, 0.0});
+			TestEqual(TEXT("a spot just beyond its reach"), static_cast<int32>(Tablet->CurrentRoute().Count()), 1);
+			Tablet->ArriveAt({Reach.SpotCm * 0.2, 0.0});
+			TestTrue(TEXT("a spot just within it"), Tablet->CurrentRoute().IsEmpty());
+			Tablet->AddWaypoint({{Reach.NodeCm * 0.9, 0.0}, RouteIronNode});
+			Tablet->ArriveAt({0.0, 0.0});
+			TestTrue(TEXT("a node, from further off"), Tablet->CurrentRoute().IsEmpty());
+			World->DestroyWorld(false);
+		});
+
 		It("removes a waypoint by its place in the route, or all of them", [this]()
 		{
 			UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
