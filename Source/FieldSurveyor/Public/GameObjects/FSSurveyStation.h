@@ -74,6 +74,10 @@ public:
 	bool InsertPrintFrom(TConstArrayView<UFGInventoryComponent*> Inventories, const FString& Flowsheet);
 	// On the server: gives the print back, when the inventory has room.
 	bool TakePrintBackTo(UFGInventoryComponent* Inventory);
+	// On the server, as the station is dismantled: gives the print, whole, to the inventory, or
+	// without room drops it beside the station in a crate. The game's refund would lose its
+	// Flowsheet when the inventory is full: it rebuilds what does not fit from item class and count.
+	void HandPrintOver(UFGInventoryComponent* Inventory, class AFGCharacterPlayer* Player);
 	// Puts an item in the tray, or empties it (an invalid item).
 	void SetPrint(const FInventoryItem& Print);
 
@@ -112,7 +116,10 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	// The build cost and the credit, and the print first. A station being dismantled leaves the
+	// print out, and hands it over itself (Dismantle_Implementation, FFSDismantling).
 	virtual void GetDismantleRefund_Implementation(TArray<FInventoryStack>& out_refund, bool noBuildCostEnabled) const override;
+	virtual void Dismantle_Implementation() override;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Survey Station")

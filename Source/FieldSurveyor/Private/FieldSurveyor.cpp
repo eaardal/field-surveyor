@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "GameObjects/FSContentRegistration.h"
+#include "Infrastructure/FSDismantling.h"
 #include "Infrastructure/FSFootsteps.h"
 #include "Misc/CoreDelegates.h"
 #include "Replication/FGReplicationGraph.h"
@@ -18,6 +19,8 @@ void FFieldSurveyorModule::StartupModule()
 	FCoreDelegates::OnPostEngineInit.AddStatic(&FFSContentRegistration::OnPostEngineInit);
 	// The tablet's sway keeps step with the footfalls the game plays.
 	FFSFootsteps::Listen();
+	// A Survey Station being dismantled hands its print back whole.
+	FFSDismantling::Listen();
 	WorldInitializedHandle =
 		FWorldDelegates::OnPostWorldInitialization.AddRaw(this, &FFieldSurveyorModule::OnWorldInitialized);
 }

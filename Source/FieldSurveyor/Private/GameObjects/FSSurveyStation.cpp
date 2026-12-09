@@ -4,6 +4,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "FGCharacterPlayer.h"
+#include "FGDismantleInterface.h"
 #include "FGInventoryComponent.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGPowerInfoComponent.h"
@@ -11,6 +13,7 @@
 #include "GameObjects/FSArt.h"
 #include "GameObjects/FSItems.h"
 #include "Hologram/FGBuildableHologram.h"
+#include "Infrastructure/FSDismantling.h"
 #include "Infrastructure/FSFieldArchitectLink.h"
 #include "Net/UnrealNetwork.h"
 #include "Presentation/FSSurveyStationWidget.h"
@@ -619,16 +622,43 @@ bool AFSSurveyStation::TakePrintBackTo(UFGInventoryComponent* Inventory)
 
 void AFSSurveyStation::GetDismantleRefund_Implementation(TArray<FInventoryStack>& out_refund, bool noBuildCostEnabled) const
 {
-	Super::GetDismantleRefund_Implementation(out_refund, noBuildCostEnabled);
+	// The print first, so that it takes the first free slot, ahead of the build cost. Being
+	// dismantled, the station hands it over itself (Dismantle_Implementation).
+	if (HasPrint() && !FFSDismantling::IsDismantling())
+	{
+		out_refund.Add(FInventoryStack(mPrint));
+	}
+	// The building's own refund, apart: the game merges its stacks.
+	TArray<FInventoryStack> Cost;
+	Super::GetDismantleRefund_Implementation(Cost, noBuildCostEnabled);
+	out_refund.Append(Cost);
 	// The credit goes back to the player with the building.
 	for (const FItemAmount& Credit : HeldCredit())
 	{
 		out_refund.Add(FInventoryStack(Credit.Amount, Credit.ItemClass));
 	}
-	if (HasPrint())
+}
+
+void AFSSurveyStation::Dismantle_Implementation()
+{
+	// The game takes the refund, then this, then hands the refund over: the print goes first.
+	if (HasAuthority() && FFSDismantling::IsDismantling())
 	{
-		out_refund.Add(FInventoryStack(mPrint));
+		HandPrintOver(FFSDismantling::Inventory(), FFSDismantling::Player());
 	}
+	Super::Dismantle_Implementation();
+}
+
+void AFSSurveyStation::HandPrintOver(UFGInventoryComponent* Inventory, AFGCharacterPlayer* Player)
+{
+	if (!HasAuthority() || !HasPrint() || TakePrintBackTo(Inventory))
+	{
+		return;
+	}
+	// No room: a crate beside the station, as the game drops a refund, with the print whole.
+	FDismantleHelpers::DropRefundOnGround(this, GetActorLocation(), {FInventoryStack(mPrint)}, Player);
+	UE_LOG(LogFieldSurveyor, Log, TEXT("Field Surveyor: no room for the station's print; dropped it in a crate"));
+	SetPrint(FInventoryItem());
 }
 
 void AFSSurveyStation::Changed()

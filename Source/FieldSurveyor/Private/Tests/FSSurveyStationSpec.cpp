@@ -9,6 +9,7 @@
 #include "FGPowerConnectionComponent.h"
 #include "GameObjects/FSContentRegistration.h"
 #include "GameObjects/FSItems.h"
+#include "Infrastructure/FSDismantling.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Tests/FSSpecPurse.h"
@@ -269,6 +270,38 @@ void FFSSurveyStationSpec::Define()
 		TArray<FInventoryStack> Refund;
 		Station->GetDismantleRefund_Implementation(Refund, false);
 		TestTrue(TEXT("in the refund"), Refund.Num() >= 2);
+	});
+
+	It("hands its print over itself when dismantled, so that a full inventory cannot blank it", [this]()
+	{
+		// An item of some class: the starter project's FInventoryItem constructor is a stub.
+		FInventoryItem Print;
+		if (FObjectPropertyBase* ItemClass = FindFProperty<FObjectPropertyBase>(FInventoryItem::StaticStruct(), TEXT("ItemClass")))
+		{
+			ItemClass->SetObjectPropertyValue_InContainer(&Print, UFGItemDescriptor::StaticClass());
+		}
+		TArray<FInventoryStack> Empty;
+		Station->GetDismantleRefund_Implementation(Empty, false);
+		Station->SetPrint(Print);
+		TestTrue(TEXT("a print in the tray"), Station->HasPrint());
+
+		// A preview of the refund lists the print.
+		TArray<FInventoryStack> Previewed;
+		Station->GetDismantleRefund_Implementation(Previewed, false);
+		TestEqual(TEXT("previewed with the print"), Previewed.Num(), Empty.Num() + 1);
+		TestFalse(TEXT("no one dismantling"), FFSDismantling::IsDismantling());
+		{
+			// Dismantled, the refund leaves it out, and the station hands it over. The starter
+			// project's inventory takes nothing, as a full one would: the print goes in a crate.
+			const FFSDismantling::FScope Dismantling(nullptr, nullptr);
+			TestTrue(TEXT("dismantling"), FFSDismantling::IsDismantling());
+			TArray<FInventoryStack> Refund;
+			Station->GetDismantleRefund_Implementation(Refund, false);
+			TestEqual(TEXT("the refund leaves the print out"), Refund.Num(), Empty.Num());
+			Station->HandPrintOver(FFSDismantling::Inventory(), FFSDismantling::Player());
+			TestFalse(TEXT("handed over"), Station->HasPrint());
+		}
+		TestFalse(TEXT("done dismantling"), FFSDismantling::IsDismantling());
 	});
 
 	It("never holds less than nothing", [this]()
