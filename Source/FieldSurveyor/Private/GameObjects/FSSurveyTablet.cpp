@@ -9,9 +9,11 @@
 #include "FGPlayerController.h"
 #include "FieldSurveyor.h"
 #include "HAL/IConsoleManager.h"
+#include "Infrastructure/FSText.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameObjects/FSArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Net/UnrealNetwork.h"
 #include "Presentation/FSSurveyTabletWidget.h"
 #include "Presentation/FSTabletLiveScreen.h"
 #include "TimerManager.h"
@@ -45,6 +47,26 @@ namespace
 		TEXT("FS.TabletScreenGlow"), 0.15f,
 		TEXT("How strongly the Survey Tablet's screen glows in the hand: 0 not at all, 0.15 by default."), ECVF_Default);
 	constexpr float ScreenDrawSeconds = 0.1f;
+	constexpr float ArrivalCheckSeconds = 0.25f;
+
+	FieldSurveyor::Domain::Route RouteOf(const TArray<FFSWaypointRecord>& Records)
+	{
+		std::vector<FieldSurveyor::Domain::Waypoint> Waypoints;
+		Waypoints.reserve(Records.Num());
+		for (const FFSWaypointRecord& Record : Records)
+		{
+			Waypoints.push_back({{Record.At.X, Record.At.Y}, FieldSurveyor::Domain::NodeId{FSText::ToStd(Record.Node)}});
+		}
+		return FieldSurveyor::Domain::Route::Through(Waypoints);
+	}
+
+	FFSWaypointRecord RecordOf(const FieldSurveyor::Domain::Waypoint& Waypoint)
+	{
+		FFSWaypointRecord Record;
+		Record.At = FVector2D(Waypoint.At.X, Waypoint.At.Y);
+		Record.Node = FSText::From(Waypoint.Node.Value());
+		return Record;
+	}
 }
 
 AFSSurveyTablet::AFSSurveyTablet()
@@ -75,6 +97,155 @@ AFSSurveyTablet::AFSSurveyTablet()
 		Held->SetStaticMesh(Defaults->Held->GetStaticMesh());
 		Held->SetRelativeTransform(Defaults->Held->GetRelativeTransform());
 	}
+}
+
+void AFSSurveyTablet::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HasAuthority() && GetWorld())
+	{
+		GetWorld()->GetTimerManager().SetTimer(ArrivalTimer, this, &AFSSurveyTablet::CheckArrival, ArrivalCheckSeconds, true);
+	}
+}
+
+void AFSSurveyTablet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AFSSurveyTablet, mRoute, COND_OwnerOnly);
+}
+
+FieldSurveyor::Domain::Route AFSSurveyTablet::CurrentRoute() const
+{
+	return RouteOf(mRoute);
+}
+
+void AFSSurveyTablet::AddWaypoint(const FieldSurveyor::Domain::Waypoint& Waypoint)
+{
+	if (HasAuthority())
+	{
+		Server_AddWaypoint_Implementation(RecordOf(Waypoint));
+	}
+	else
+	{
+		Server_AddWaypoint(RecordOf(Waypoint));
+	}
+}
+
+void AFSSurveyTablet::RemoveWaypoint(int32 Index)
+{
+	if (HasAuthority())
+	{
+		Server_RemoveWaypoint_Implementation(Index);
+	}
+	else
+	{
+		Server_RemoveWaypoint(Index);
+	}
+}
+
+void AFSSurveyTablet::ClearRoute()
+{
+	if (HasAuthority())
+	{
+		Server_ClearRoute_Implementation();
+	}
+	else
+	{
+		Server_ClearRoute();
+	}
+}
+
+void AFSSurveyTablet::Server_AddWaypoint_Implementation(const FFSWaypointRecord& Waypoint)
+{
+	FieldSurveyor::Domain::Route Route = CurrentRoute();
+	const FieldSurveyor::Domain::Route Asked = RouteOf({Waypoint});
+	if (Asked.Next() && Route.Add(*Asked.Next()) == FieldSurveyor::Domain::AddWaypointResult::Added)
+	{
+		KeepRoute(Route);
+	}
+}
+
+void AFSSurveyTablet::Server_RemoveWaypoint_Implementation(int32 Index)
+{
+	FieldSurveyor::Domain::Route Route = CurrentRoute();
+	if (Index >= 0 && Route.RemoveAt(static_cast<size_t>(Index)))
+	{
+		KeepRoute(Route);
+	}
+}
+
+void AFSSurveyTablet::Server_ClearRoute_Implementation()
+{
+	if (!mRoute.IsEmpty())
+	{
+		KeepRoute(FieldSurveyor::Domain::Route());
+	}
+}
+
+void AFSSurveyTablet::ArriveAt(FieldSurveyor::Domain::WorldPoint Player)
+{
+	FieldSurveyor::Domain::Route Route = CurrentRoute();
+	if (Route.Arrive(Player) > 0)
+	{
+		KeepRoute(Route);
+	}
+}
+
+void AFSSurveyTablet::CheckArrival()
+{
+	const AFGCharacterPlayer* Character = IsEquipped() ? GetInstigatorCharacter() : nullptr;
+	if (Character && !mRoute.IsEmpty())
+	{
+		const FVector At = Character->GetActorLocation();
+		ArriveAt({At.X, At.Y});
+	}
+}
+
+void AFSSurveyTablet::KeepRoute(const FieldSurveyor::Domain::Route& Route)
+{
+	mRoute.Reset();
+	for (const FieldSurveyor::Domain::Waypoint& Waypoint : Route.Waypoints())
+	{
+		mRoute.Add(RecordOf(Waypoint));
+	}
+	// Into the item in the player's equipment slot, as the game's Resource Scanner does after a
+	// change; the item keeps it while the tablet is put away and in the save.
+	if (IsEquipped())
+	{
+		FlushItemState();
+	}
+}
+
+FFSTabletItemState AFSSurveyTablet::ItemState() const
+{
+	FFSTabletItemState State;
+	State.Route = mRoute;
+	return State;
+}
+
+void AFSSurveyTablet::UseItemState(const FFSTabletItemState& State)
+{
+	// Through the core, so a route kept by an older or edited item still keeps its rules.
+	const FieldSurveyor::Domain::Route Kept = RouteOf(State.Route);
+	mRoute.Reset();
+	for (const FieldSurveyor::Domain::Waypoint& Waypoint : Kept.Waypoints())
+	{
+		mRoute.Add(RecordOf(Waypoint));
+	}
+}
+
+void AFSSurveyTablet::LoadFromItemState_Implementation(const FFGDynamicStruct& State)
+{
+	Super::LoadFromItemState_Implementation(State);
+	if (const FFSTabletItemState* Kept = State.GetValuePtr<FFSTabletItemState>())
+	{
+		UseItemState(*Kept);
+	}
+}
+
+FFGDynamicStruct AFSSurveyTablet::SaveToItemState_Implementation() const
+{
+	return FFGDynamicStruct(ItemState());
 }
 
 void AFSSurveyTablet::ConfigureDefaults()

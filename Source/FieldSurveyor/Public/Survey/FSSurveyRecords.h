@@ -39,3 +39,27 @@ struct FIELDSURVEYOR_API FFSSweepRecord
 	UPROPERTY()
 	double StartSeconds = 0.0;
 };
+
+// A waypoint on a Survey Tablet's route, as the tablet item keeps it: where it is on the map (the
+// world's X and Y), and the node's actor path name, empty for a spot.
+USTRUCT()
+struct FIELDSURVEYOR_API FFSWaypointRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame)
+	FVector2D At = FVector2D::ZeroVector;
+
+	UPROPERTY(SaveGame)
+	FString Node;
+};
+
+// What a Survey Tablet item keeps in its item state, saved with the inventory: its route, in order.
+USTRUCT()
+struct FIELDSURVEYOR_API FFSTabletItemState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame)
+	TArray<FFSWaypointRecord> Route;
+};

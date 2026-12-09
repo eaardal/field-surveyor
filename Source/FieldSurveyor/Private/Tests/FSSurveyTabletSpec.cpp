@@ -31,6 +31,8 @@ using namespace FieldSurveyor;
 namespace
 {
 	const Domain::ResourceId TabletIron{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"};
+	const Domain::NodeId RouteIronNode{"Persistent_Level:PersistentLevel.BP_ResourceNode7"};
+	const Domain::NodeId RouteCopperNode{"Persistent_Level:PersistentLevel.BP_ResourceNode8"};
 }
 
 BEGIN_DEFINE_SPEC(FFSSurveyTabletSpec, "FieldSurveyor.SurveyTablet",
@@ -161,6 +163,85 @@ void FFSSurveyTabletSpec::Define()
 		}
 		TestEqual(TEXT("at the hand's zoom"), State->View.Zoom, FFSMapView::HandZoom);
 		World->DestroyWorld(false);
+	});
+
+	Describe("route", [this]()
+	{
+		It("keeps waypoints at nodes or any spot, in the order they were set, a node once", [this]()
+		{
+			UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+			AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+			Tablet->AddWaypoint({{1000.0, 0.0}, RouteIronNode});
+			Tablet->AddWaypoint({{5000.0, 5000.0}, {}});
+			Tablet->AddWaypoint({{1000.0, 0.0}, RouteIronNode});
+			Tablet->AddWaypoint({{-2000.0, 300.0}, RouteCopperNode});
+			const Domain::Route Route = Tablet->CurrentRoute();
+			if (TestEqual(TEXT("three waypoints"), static_cast<int32>(Route.Count()), 3))
+			{
+				TestTrue(TEXT("the iron node first"), Route.Waypoints()[0].Node == RouteIronNode);
+				TestTrue(TEXT("then the spot"), !Route.Waypoints()[1].IsNode()
+					&& Route.Waypoints()[1].At == Domain::WorldPoint{5000.0, 5000.0});
+				TestTrue(TEXT("then the copper node"), Route.Waypoints()[2].Node == RouteCopperNode);
+			}
+			World->DestroyWorld(false);
+		});
+
+		It("drops the waypoints its holder reaches, and leads on to the next", [this]()
+		{
+			UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+			AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+			Tablet->AddWaypoint({{10000.0, 0.0}, {}});
+			Tablet->AddWaypoint({{20000.0, 0.0}, {}});
+			Tablet->ArriveAt({5000.0, 0.0});
+			TestEqual(TEXT("not there yet"), static_cast<int32>(Tablet->CurrentRoute().Count()), 2);
+			Tablet->ArriveAt({10500.0, 900.0});
+			const Domain::Route Route = Tablet->CurrentRoute();
+			TestTrue(TEXT("on to the next"), Route.Count() == 1 && Route.Next()->At == Domain::WorldPoint{20000.0, 0.0});
+			World->DestroyWorld(false);
+		});
+
+		It("removes a waypoint by its place in the route, or all of them", [this]()
+		{
+			UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+			AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+			Tablet->AddWaypoint({{0.0, 0.0}, {}});
+			Tablet->AddWaypoint({{100.0, 0.0}, RouteIronNode});
+			Tablet->AddWaypoint({{200.0, 0.0}, {}});
+			Tablet->RemoveWaypoint(1);
+			Tablet->RemoveWaypoint(7);
+			const Domain::Route Route = Tablet->CurrentRoute();
+			TestTrue(TEXT("the node's waypoint is gone"), Route.Count() == 2 && !Route.Waypoints()[1].IsNode());
+			Tablet->ClearRoute();
+			TestTrue(TEXT("cleared"), Tablet->CurrentRoute().IsEmpty());
+			World->DestroyWorld(false);
+		});
+
+		It("is kept by its item: the same route comes back from the item's state", [this]()
+		{
+			UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+			AFSSurveyTablet* Tablet = World->SpawnActor<AFSSurveyTablet>();
+			Tablet->AddWaypoint({{1000.0, -2000.0}, RouteIronNode});
+			Tablet->AddWaypoint({{-3000.0, 4000.0}, {}});
+			const FFSTabletItemState Kept = Tablet->ItemState();
+			TestEqual(TEXT("two waypoints kept"), Kept.Route.Num(), 2);
+			// Every field the item keeps is saved with the game.
+			for (TFieldIterator<FProperty> Field(FFSWaypointRecord::StaticStruct()); Field; ++Field)
+			{
+				TestTrue(*FString::Printf(TEXT("%s is saved"), *Field->GetName()), Field->HasAnyPropertyFlags(CPF_SaveGame));
+			}
+			AFSSurveyTablet* Again = World->SpawnActor<AFSSurveyTablet>();
+			Again->UseItemState(Kept);
+			TestTrue(TEXT("the same route"), Again->CurrentRoute() == Tablet->CurrentRoute());
+			World->DestroyWorld(false);
+		});
+
+		It("sends its route over the network", [this]()
+		{
+			// To its owner only (COND_OwnerOnly): the starter project's equipment cannot list its
+			// replicated properties outside a network game, so only the flag is checked here.
+			const FProperty* Route = AFSSurveyTablet::StaticClass()->FindPropertyByName(TEXT("mRoute"));
+			TestTrue(TEXT("replicated"), Route && Route->HasAnyPropertyFlags(CPF_Net));
+		});
 	});
 
 	It("is one item per stack", [this]()

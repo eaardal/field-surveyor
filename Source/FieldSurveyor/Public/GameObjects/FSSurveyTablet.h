@@ -3,6 +3,10 @@
 #include "CoreMinimal.h"
 #include "Equipment/FGEquipment.h"
 #include "Presentation/FSHandSway.h"
+#include "Survey/FSSurveyRecords.h"
+
+#include "Domain/Route.h"
+
 #include "FSSurveyTablet.generated.h"
 
 class FFSTabletLiveScreen;
@@ -14,9 +18,14 @@ class UStaticMeshComponent;
 // equipment made only in C++, as with Field Architect's Flowsheet Print). Its round screen shows
 // the Survey Map round the player,
 // live (FFSTabletLiveScreen), and it sways with the player's walk (FFSHandSway), in step with the
-// footfalls the game plays. Primary fire opens the same map fullscreen and view-only
-// (UFSSurveyTabletWidget): charted tiles, their nodes, the pins and the player. It cannot sweep,
-// chart or pin; blips from a running sweep do not show.
+// footfalls the game plays. Primary fire opens the same map fullscreen (UFSSurveyTabletWidget):
+// charted tiles, their nodes, the pins and the player. It cannot sweep, chart or pin; blips from a
+// running sweep do not show.
+//
+// It keeps a route, which its item saves (its item state, as the game's Resource Scanner keeps
+// what it scans for): waypoints at nodes or any spot, set on the opened map and followed in order.
+// Its screen draws a dotted line along it. The server holds the route and replicates it to the
+// owner, who asks the server to change it; standing within 20 m of the next waypoint drops it.
 UCLASS()
 class FIELDSURVEYOR_API AFSSurveyTablet : public AFGEquipment
 {
@@ -40,12 +49,32 @@ public:
 	FTransform HeldTransform() const;
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	// --- The route
+
+	// As the server last sent it, on the owner's machine.
+	FieldSurveyor::Domain::Route CurrentRoute() const;
+	// Changes the route on the server, at once there and through the server from the owner's
+	// machine. A node already on the route, or a 21st waypoint, is left out.
+	void AddWaypoint(const FieldSurveyor::Domain::Waypoint& Waypoint);
+	void RemoveWaypoint(int32 Index);
+	void ClearRoute();
+	// On the server: drops the waypoints the player stands within reach of (Domain::Route::Arrive).
+	void ArriveAt(FieldSurveyor::Domain::WorldPoint Player);
+
+	// What the item keeps, and the route from what it kept.
+	FFSTabletItemState ItemState() const;
+	void UseItemState(const FFSTabletItemState& State);
 
 protected:
 	virtual void HandleDefaultEquipmentActionEvent(EDefaultEquipmentAction Action,
 	                                               EDefaultEquipmentActionEvent ActionEvent) override;
 	virtual void WasEquipped_Implementation() override;
 	virtual void WasUnEquipped_Implementation() override;
+	virtual void LoadFromItemState_Implementation(const FFGDynamicStruct& State) override;
+	virtual FFGDynamicStruct SaveToItemState_Implementation() const override;
 
 	UPROPERTY(VisibleAnywhere, Category = "Survey Tablet")
 	TObjectPtr<USceneComponent> Root;
@@ -62,6 +91,23 @@ protected:
 private:
 	void StartScreen();
 	void DrawScreen();
+
+	UFUNCTION(Server, Reliable)
+	void Server_AddWaypoint(const FFSWaypointRecord& Waypoint);
+	UFUNCTION(Server, Reliable)
+	void Server_RemoveWaypoint(int32 Index);
+	UFUNCTION(Server, Reliable)
+	void Server_ClearRoute();
+
+	// On the server: keeps the route, and saves it into the item when it is held.
+	void KeepRoute(const FieldSurveyor::Domain::Route& Route);
+	// On the server, every quarter second: the waypoints the holder has reached.
+	void CheckArrival();
+
+	// The route, in order; replicated to the owner only.
+	UPROPERTY(Replicated)
+	TArray<FFSWaypointRecord> mRoute;
+	FTimerHandle ArrivalTimer;
 
 	FFSHandSway HandSway;
 	TSharedPtr<FFSTabletLiveScreen> LiveScreen;
