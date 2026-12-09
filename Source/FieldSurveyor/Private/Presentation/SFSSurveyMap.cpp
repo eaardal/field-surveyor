@@ -341,10 +341,10 @@ void SFSSurveyMap::PaintRoute(const FGeometry& Geometry, FSlateWindowElementList
 		}
 		Shape(Out, Layer + 2, Geometry, At - Box / 2.0, Box, false, true, Color);
 		const FString Number = FString::FromInt(static_cast<int32>(Index) + 1);
-		const FVector2D Tag(Number.Len() * 7.0 + 8.0, 16.0);
-		const FVector2D TagAt = At + FVector2D(-Side / 2.0 - Tag.X + 2.0, -Side / 2.0 - Tag.Y + 2.0);
-		Shape(Out, Layer + 2, Geometry, TagAt, Tag, true, false, FSUiStyle::Screen.CopyWithNewOpacity(0.9f));
-		Shape(Out, Layer + 2, Geometry, TagAt, Tag, false, false, Color);
+		const FVector2D TagBox(Number.Len() * 7.0 + 8.0, 16.0);
+		const FVector2D TagAt = At + FVector2D(-Side / 2.0 - TagBox.X + 2.0, -Side / 2.0 - TagBox.Y + 2.0);
+		Shape(Out, Layer + 2, Geometry, TagAt, TagBox, true, false, FSUiStyle::Screen.CopyWithNewOpacity(0.9f));
+		Shape(Out, Layer + 2, Geometry, TagAt, TagBox, false, false, Color);
 		Label(Out, Layer + 3, Geometry, TagAt + FVector2D(4.0, 0.0), Number, Color, 10);
 	}
 }
