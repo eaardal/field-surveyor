@@ -3,6 +3,10 @@
 Field Surveyor (mod reference `FieldSurveyor`) adds a Survey Station: a radar cabinet that uses the
 Space Elevator to sweep the whole planet for resource nodes. The world map is split into a 6x6 grid
 of tiles that players chart for FICSIT Coupons. A Survey Tablet shows the charted map in the hand.
+The MAM's Field Survey tree (opened by the Field Research milestone) adds nine research items:
+sweeps for finds (Power Slugs, crash sites, Mercer Spheres, Somersloops), Extractor Telemetry
+(the building on a claimed node, its clock, shards and output), longer blips, cheaper upkeep, and
+Remote Sweep (sweeps from the tablet, through the nearest station that can).
 The link with Field Architect (pinning real nodes to a Flowsheet's Source nodes) is gone from the
 game and the UI. Its model stays in the core (`PinBoard`, `PinCommands`, `FlowsheetDescription`),
 and the survey keeps the pins a save already holds, but nothing in the game makes or shows them.
@@ -22,22 +26,29 @@ should change for this mod is that session's work: write it a spec instead.
   copy of the SML starter project as `Mods/FieldSurveyor`.
 - `Source/FieldSurveyorCore/` is the pure C++20 core, an Unreal module that the standalone CMake
   build (`CMakeLists.txt`) also compiles. `Domain/`: the grid and its tiles, charted tiles, nodes,
-  sweeps and blip fading, what the map shows (`VisibilityOf`), the power items' spend order, and
-  the pins (`PinBoard`). `Application/`: the station's commands (`ChartTile`, `StartSweep`) and
-  the `Purse` port they are paid through (what the paying player carries). `Private/` holds only the module boilerplate.
+  sweeps and blip fading, what the map shows (`VisibilityOf`), the power items' spend order, the
+  research done and what it changes (`Research`, `UpkeepPerTileMW`, `BlipSecondsFor`), what a
+  building gets from a node now (`OutputNow`), and the pins (`PinBoard`). Finds are nodes of their
+  own kinds (`IsFind`). `Application/`: the station's commands (`ChartTile`, `StartSweep`,
+  `CheckRemoteSweep`) and the `Purse` port they are paid through (what the paying player carries). `Private/` holds only the module boilerplate.
 - `Tests/` holds the core's Catch2 tests, mirroring `Source/` (e.g. `Tests/Domain/SweepTests.cpp`).
   Fakes are hand-written, in `Tests/Fakes/`.
 - `Source/FieldSurveyor/` is the game module (from Alpakit's C++ template): game objects, game
   adapters and presentation, depending on FactoryGame, SML and FieldSurveyorCore.
-  `Infrastructure/FSWorldReader` reads the world: nodes, wells and geysers, the Space Elevator,
+  `Infrastructure/FSWorldReader` reads the world: nodes, wells and geysers, the finds (from the
+  game's planet-wide `AFGScannableSubsystem` lists), the buildings on nodes, the Space Elevator,
   the map's bounds, and what the player can sweep for.
-  `Survey/AFSSurveySubsystem` is the save's survey (charted tiles, pins, recent sweeps): spawned
-  on the server, replicated to every client, changed only on the server. Clients ask through
+  `Survey/AFSSurveySubsystem` is the save's survey (charted tiles, pins, recent sweeps; the finds'
+  taken bits and the buildings on nodes, for every player): spawned on the server, replicated to
+  every client, changed only on the server. It reads the research bought from the game's
+  schematic manager; specs set it with `UseResearch`. Clients ask through
   their `UFSSurveyRemote`, which `UFSGameInstanceModule` registers.
   `UFSGameWorldModule` is its root game world module (`bRootModule = true`), which SML finds and
   which holds the mod's subsystems.
   `GameObjects/`: the Survey Station and Survey Tablet, their items, recipes and unlocks
-  (`FSContentRegistration`). `Presentation/`: the Slate screens (the Survey Map, the station's
+  (`FSContentRegistration`), and the research and its MAM tree (`FSResearch`, `FSResearchTree`,
+  built as Field Architect's are; their icons are the game's until `Content/Art/Icons` has
+  `IC_FS<Research>_256`). `Presentation/`: the Slate screens (the Survey Map, the station's
   screen, the tablet's). `Docs/FieldArchitectLink.md` tells Field Architect's session that the
   link is gone.
 - `Scripts/Art/` draws and models the art (Pillow, Blender) and imports it headless into

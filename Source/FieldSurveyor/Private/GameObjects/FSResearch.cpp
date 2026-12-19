@@ -53,7 +53,6 @@ namespace FSResearchContent
 
 	// Stand-in icons, until the mod's own are drawn: the game's icon of what the research finds, or
 	// the mod's station or tablet.
-	const TCHAR* const StationIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyStation_256.IC_FSSurveyStation_256");
 	const TCHAR* const TabletIcon = TEXT("/FieldSurveyor/Art/Icons/IC_FSSurveyTablet_256.IC_FSSurveyTablet_256");
 	const TCHAR* const SlugIcon = TEXT("/Game/FactoryGame/Resource/Environment/Crystal/UI/PowerSlugGreen_256.PowerSlugGreen_256");
 	const TCHAR* const HardDriveIcon = TEXT("/Game/FactoryGame/Resource/Environment/CrashSites/UI/HardDrive_256.HardDrive_256");
@@ -61,6 +60,10 @@ namespace FSResearchContent
 	const TCHAR* const MercerIcon = TEXT("/Game/FactoryGame/Prototype/WAT/UI/Wat_2_256.Wat_2_256");
 	const TCHAR* const CircuitBoardIcon =
 		TEXT("/Game/FactoryGame/Resource/Parts/CircuitBoard/UI/IconDesc_CircuitBoard_256.IconDesc_CircuitBoard_256");
+	const TCHAR* const CableIcon = TEXT("/Game/FactoryGame/Resource/Parts/Cable/UI/IconDesc_Cables_256.IconDesc_Cables_256");
+	const TCHAR* const AiLimiterIcon = TEXT("/Game/FactoryGame/Resource/Parts/AIlimiter/UI/IconDesc_AILimiter_256.IconDesc_AILimiter_256");
+	const TCHAR* const QuartzIcon =
+		TEXT("/Game/FactoryGame/Resource/Parts/QuartzCrystal/UI/IconDesc_QuartzCrystal_256.IconDesc_QuartzCrystal_256");
 
 	struct FCost
 	{
@@ -133,21 +136,21 @@ namespace FSResearchContent
 			 LOCTEXT("ResearchPhosphor", "Long-Persistence Phosphor"),
 			 LOCTEXT("ResearchPhosphorDescription", "A slow-fading phosphor coat for the Survey Map's tube."),
 			 {{Silica, 200}, {QuartzCrystal, 50}},
-			 TEXT("/FieldSurveyor/Art/Icons/IC_FSLongPersistencePhosphor_256.IC_FSLongPersistencePhosphor_256"), StationIcon,
+			 TEXT("/FieldSurveyor/Art/Icons/IC_FSLongPersistencePhosphor_256.IC_FSLongPersistencePhosphor_256"), QuartzIcon,
 			 LOCTEXT("UnlockPhosphor", "Blips last 2 minutes"),
 			 LOCTEXT("UnlockPhosphorDescription", "A sweep's blips last 2 minutes, from 30 seconds."),
 			 {}, {}},
 			{Research::EfficientUpkeep1, UFSEfficientUpkeep1Research::StaticClass(), LOCTEXT("ResearchUpkeep1", "Efficient Upkeep I"),
 			 LOCTEXT("ResearchUpkeep1Description", "Leaner scanning of charted tiles."),
 			 {{Cable, 200}, {CopperSheet, 100}},
-			 TEXT("/FieldSurveyor/Art/Icons/IC_FSEfficientUpkeep1_256.IC_FSEfficientUpkeep1_256"), StationIcon,
+			 TEXT("/FieldSurveyor/Art/Icons/IC_FSEfficientUpkeep1_256.IC_FSEfficientUpkeep1_256"), CableIcon,
 			 LOCTEXT("UnlockUpkeep1", "20 MW per charted tile"),
 			 LOCTEXT("UnlockUpkeep1Description", "Each charted tile draws 20 MW from every Survey Station, from 25 MW."),
 			 {}, {}},
 			{Research::EfficientUpkeep2, UFSEfficientUpkeep2Research::StaticClass(), LOCTEXT("ResearchUpkeep2", "Efficient Upkeep II"),
 			 LOCTEXT("ResearchUpkeep2Description", "Charted tiles scanned under AI Limiter control."),
 			 {{Quickwire, 200}, {AiLimiter, 25}},
-			 TEXT("/FieldSurveyor/Art/Icons/IC_FSEfficientUpkeep2_256.IC_FSEfficientUpkeep2_256"), StationIcon,
+			 TEXT("/FieldSurveyor/Art/Icons/IC_FSEfficientUpkeep2_256.IC_FSEfficientUpkeep2_256"), AiLimiterIcon,
 			 LOCTEXT("UnlockUpkeep2", "15 MW per charted tile"),
 			 LOCTEXT("UnlockUpkeep2Description", "Each charted tile draws 15 MW from every Survey Station, from 20 MW."),
 			 {Research::EfficientUpkeep1}, {}},

@@ -236,6 +236,7 @@ void FFSResearchSpec::Define()
 
 		It("shows what each changes, with an icon, in the game's info-only unlock", [this]()
 		{
+			TSet<const UTexture2D*> Icons;
 			for (const FExpected& Each : Expected())
 			{
 				const UFSResearch* Defaults = GetDefault<UFSResearch>(UFSResearch::ClassOf(Each.Kind));
@@ -248,7 +249,10 @@ void FFSResearchSpec::Define()
 					TestTrue(Each.Name + TEXT(": the game's own kind, held by the root"),
 					         Info->GetClass()->GetName() == TEXT("BP_UnlockInfoOnly_C") && Info->IsRooted());
 				}
-				TestNotNull(Each.Name + TEXT(": an icon of its own"), Cast<UTexture2D>(Defaults->mSchematicIcon.GetResourceObject()));
+				const UTexture2D* Icon = Cast<UTexture2D>(Defaults->mSchematicIcon.GetResourceObject());
+				TestNotNull(Each.Name + TEXT(": an icon"), Icon);
+				TestFalse(Each.Name + TEXT(": not another's"), Icons.Contains(Icon));
+				Icons.Add(Icon);
 			}
 		});
 
