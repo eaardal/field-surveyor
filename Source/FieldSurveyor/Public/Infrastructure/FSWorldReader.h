@@ -13,9 +13,19 @@
 #include <optional>
 #include <vector>
 
+class AFGBuildableFactory;
 class AFGResourceNodeBase;
 class UFGResourceDescriptor;
 struct FWorldScannableData;
+
+// The building on a node, as the world holds it.
+struct FFSExtractorRead
+{
+	FieldSurveyor::Domain::NodeId Node;
+	const UClass* Building = nullptr;
+	// Its Building left empty: each player names it (FFSWorldReader::BuildingName).
+	FieldSurveyor::Domain::ExtractorReading Reading;
+};
 
 // A find, as the game's scannable lists hold it: its node, and how the game tells whether it is
 // still there.
@@ -59,6 +69,15 @@ public:
 	static std::vector<bool> Taken(const UWorld* World, const std::vector<FFSFind>& Finds);
 	// The find an entry of the game's lists is; empty for a pickup that is none.
 	static std::optional<FFSFind> FindOf(const FWorldScannableData& Entry, bool bCrashSite);
+
+	// Every miner, oil extractor, pressurizer and geothermal generator on a node, in node id order:
+	// its class, clock, Power Shards and Somersloops. A Resource Well's under its core, with the
+	// extractors on its satellites counted.
+	static std::vector<FFSExtractorRead> ExtractorsBuilt(const UWorld* World);
+	// How a building is set: its clock, and the Power Shards and Somersloops in its slots.
+	static FieldSurveyor::Domain::ExtractorReading ReadingOf(const AFGBuildableFactory* Factory);
+	// The game's name for a building: "Miner Mk.2".
+	static std::string BuildingName(const UClass* Buildable);
 
 	// What the player can sweep for (FieldSurveyor::Domain::ScannableResources): the Resource
 	// Scanner's list, Resource Wells once the pressurizer can be built, geysers once the

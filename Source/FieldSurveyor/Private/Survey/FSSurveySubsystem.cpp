@@ -122,6 +122,7 @@ void AFSSurveySubsystem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFSSurveySubsystem, mNodeCount);
 	DOREPLIFETIME(AFSSurveySubsystem, mTakenBits);
 	DOREPLIFETIME(AFSSurveySubsystem, mFindCount);
+	DOREPLIFETIME(AFSSurveySubsystem, mExtractors);
 	DOREPLIFETIME(AFSSurveySubsystem, mTilePrice);
 }
 
@@ -150,6 +151,7 @@ void AFSSurveySubsystem::RefreshNodes()
 {
 	NodeCache = FFSWorldReader::Nodes(GetWorld());
 	bNodesRead = true;
+	bReadingsStale = true;
 	if (HasAuthority())
 	{
 		for (Domain::Node& Node : NodeCache)
@@ -238,6 +240,86 @@ void AFSSurveySubsystem::ApplyFindStates()
 void AFSSurveySubsystem::OnRep_FindStates()
 {
 	ApplyFindStates();
+}
+
+void AFSSurveySubsystem::RefreshExtractors()
+{
+	TArray<FFSExtractorRecord> Records;
+	if (Research().Has(Domain::Research::ExtractorTelemetry))
+	{
+		(void)Nodes();
+		const std::vector<FFSExtractorRead> Built = ExtractorsOverride ? *ExtractorsOverride : FFSWorldReader::ExtractorsBuilt(GetWorld());
+		// Both in node id order: walk them together.
+		size_t NodeIndex = 0;
+		for (const FFSExtractorRead& Each : Built)
+		{
+			while (NodeIndex < NodeCache.size() && NodeCache[NodeIndex].Id < Each.Node)
+			{
+				++NodeIndex;
+			}
+			if (NodeIndex == NodeCache.size() || NodeCache[NodeIndex].Id != Each.Node)
+			{
+				continue;
+			}
+			const Domain::ExtractorReading& Reading = Each.Reading;
+			FFSExtractorRecord Record;
+			Record.Node = static_cast<int32>(NodeIndex);
+			Record.Building = const_cast<UClass*>(Each.Building);
+			Record.Clock = static_cast<float>(Reading.Clock);
+			Record.PowerShards = static_cast<uint8>(FMath::Clamp(Reading.PowerShards, 0, 255));
+			Record.Somersloops = static_cast<uint8>(FMath::Clamp(Reading.Somersloops, 0, 255));
+			Record.bTakesSomersloops = Reading.TakesSomersloops;
+			Record.ProductionBoost = static_cast<float>(Reading.ProductionBoost);
+			Record.SatelliteExtractors = static_cast<uint8>(FMath::Clamp(Reading.SatelliteExtractors, 0, 255));
+			Records.Add(Record);
+		}
+	}
+	if (Records != mExtractors)
+	{
+		mExtractors = MoveTemp(Records);
+		bReadingsStale = true;
+		Changed();
+	}
+}
+
+const std::map<Domain::NodeId, Domain::ExtractorReading>& AFSSurveySubsystem::ExtractorReadings()
+{
+	(void)Nodes();
+	if (!bReadingsStale)
+	{
+		return ReadingCache;
+	}
+	bReadingsStale = false;
+	ReadingCache.clear();
+	// A client whose node list is not the server's cannot tell which node a record is of.
+	if (!HasAuthority() && mNodeCount != static_cast<int32>(NodeCache.size()))
+	{
+		bReadingsStale = true;
+		return ReadingCache;
+	}
+	for (const FFSExtractorRecord& Record : mExtractors)
+	{
+		if (Record.Node < 0 || Record.Node >= static_cast<int32>(NodeCache.size()))
+		{
+			continue;
+		}
+		ReadingCache.emplace(NodeCache[Record.Node].Id, Domain::ExtractorReading{
+			.Building = FFSWorldReader::BuildingName(Record.Building),
+			.Clock = Record.Clock,
+			.PowerShards = Record.PowerShards,
+			.Somersloops = Record.Somersloops,
+			.TakesSomersloops = Record.bTakesSomersloops,
+			.ProductionBoost = Record.ProductionBoost,
+			.SatelliteExtractors = Record.SatelliteExtractors,
+		});
+	}
+	return ReadingCache;
+}
+
+void AFSSurveySubsystem::OnRep_Extractors()
+{
+	bReadingsStale = true;
+	OnChanged.Broadcast();
 }
 
 void AFSSurveySubsystem::LoadSeen()
@@ -567,6 +649,7 @@ void AFSSurveySubsystem::Tick5s()
 	RefreshNodes();
 	PublishNodeStates();
 	RefreshFinds();
+	RefreshExtractors();
 }
 
 void AFSSurveySubsystem::PublishNodeStates()

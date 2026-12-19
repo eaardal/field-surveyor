@@ -253,6 +253,63 @@ void FFSSurveySubsystemSpec::Define()
 		Survey->UseResearch(Domain::ResearchDone{Domain::Research::SomersloopResonance});
 		TestTrue(TEXT("after"), Survey->Scannable().contains(Sloop.Node.Resource));
 	});
+
+	It("tells the clients of the buildings on claimed nodes once Extractor Telemetry is bought, and not before", [this]()
+	{
+		UClass* NodeClass = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
+		UClass* IronClass = LoadClass<UObject>(nullptr, TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"));
+		UClass* Miner = LoadClass<UObject>(nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C"));
+		if (!TestNotNull(TEXT("node Blueprint"), NodeClass) || !TestNotNull(TEXT("the miner"), Miner))
+		{
+			return;
+		}
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AFGResourceNode* Node = World->SpawnActor<AFGResourceNode>(NodeClass, FTransform(FVector(Index * 100.0, 0.0, 0.0)), Params);
+			Node->mResourceClass = IronClass;
+			Node->mIsOccupied = Index == 2;
+		}
+		Survey->RefreshNodes();
+		Survey->PublishNodeStates();
+		const Domain::NodeId Third = Survey->Nodes()[2].Id;
+		FFSExtractorRead Read{.Node = Third, .Building = Miner};
+		Read.Reading.Clock = 2.5;
+		Read.Reading.PowerShards = 3;
+		Survey->UseExtractors(std::vector<FFSExtractorRead>{Read});
+
+		Survey->UseResearch(Domain::ResearchDone{});
+		Survey->RefreshExtractors();
+		TestEqual(TEXT("nothing without the research"), Survey->mExtractors.Num(), 0);
+		TestTrue(TEXT("none shown"), Survey->ExtractorReadings().empty());
+
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::ExtractorTelemetry});
+		Survey->RefreshExtractors();
+		if (!TestEqual(TEXT("one record"), Survey->mExtractors.Num(), 1))
+		{
+			return;
+		}
+		TestEqual(TEXT("by the node's place in id order"), Survey->mExtractors[0].Node, 2);
+		TestTrue(TEXT("and the building's class"), Survey->mExtractors[0].Building == Miner);
+
+		// A client with the same nodes reads it by node id, naming the building itself.
+		AFSSurveySubsystem* Client = World->SpawnActor<AFSSurveySubsystem>();
+		Client->SetRole(ROLE_SimulatedProxy);
+		Client->RefreshNodes();
+		Client->mNodeCount = Survey->mNodeCount;
+		Client->mExtractors = Survey->mExtractors;
+		Client->OnRep_Extractors();
+		const auto& Readings = Client->ExtractorReadings();
+		const auto Found = Readings.find(Third);
+		if (TestTrue(TEXT("the third node's"), Found != Readings.end()))
+		{
+			TestEqual(TEXT("at 250%"), Found->second.Clock, 2.5);
+			TestEqual(TEXT("three Power Shards"), Found->second.PowerShards, 3);
+			TestEqual(TEXT("named"), FString(UTF8_TO_TCHAR(Found->second.Building.c_str())), FString(UTF8_TO_TCHAR(FFSWorldReader::BuildingName(Miner).c_str())));
+			TestFalse(TEXT("a name"), Found->second.Building.empty());
+		}
+	});
 }
 
 #endif

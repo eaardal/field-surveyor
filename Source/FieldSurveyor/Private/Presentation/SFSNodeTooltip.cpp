@@ -23,25 +23,20 @@ namespace
 	constexpr float CursorGap = 18.f;
 	constexpr float RateColumnWidth = 92.f;
 
-	FText Amount(double Value)
-	{
-		FNumberFormattingOptions Options;
-		Options.MaximumFractionalDigits = 1;
-		return FText::AsNumber(Value, &Options);
-	}
+	FText YieldText(const Domain::Yield& Yield, Domain::YieldUnit Unit) { return FSResourceInfo::RateText(Yield, Unit); }
 
-	FText YieldText(const Domain::Yield& Yield, Domain::YieldUnit Unit)
+	// A label on the left, its value on the right.
+	TSharedRef<SWidget> Pair(const FText& Label, const FText& Value, bool bBold = false)
 	{
-		const FText Number = FMath::IsNearlyEqual(Yield.Low, Yield.High)
-			? Amount(Yield.Low)
-			: FText::Format(LOCTEXT("YieldRange", "{0}-{1}"), Amount(Yield.Low), Amount(Yield.High));
-		switch (Unit)
-		{
-		case Domain::YieldUnit::ItemsPerMinute: return FText::Format(LOCTEXT("PerMinute", "{0} /min"), Number);
-		case Domain::YieldUnit::CubicMetresPerMinute: return FText::Format(LOCTEXT("CubicPerMinute", "{0} m³/min"), Number);
-		case Domain::YieldUnit::Megawatts: return FText::Format(LOCTEXT("Megawatts", "{0} MW"), Number);
-		}
-		return Number;
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(STextBlock).Text(Label).Font(FSUiStyle::Font(10, bBold)).ColorAndOpacity(FSUiStyle::Phosphor)
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(STextBlock).Text(Value).Font(FSUiStyle::Font(10, true)).ColorAndOpacity(bBold ? FSUiStyle::Selection : FSUiStyle::Phosphor)
+			];
 	}
 
 	TSharedRef<SWidget> RateCell(const FText& Text, const FLinearColor& Color, bool bBold = false)
@@ -200,6 +195,46 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 	if (bFind)
 	{
 		return Framed(Card);
+	}
+
+	// The building on it, with Extractor Telemetry.
+	if (const Domain::ExtractorReading* Reading = State->ReadingOf(Node))
+	{
+		Card->AddSlot().AutoHeight().Padding(0.f, 12.f, 0.f, 4.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("TipBuilt", "BUILT")).Font(FSUiStyle::HeadingFont(9)).ColorAndOpacity(FSUiStyle::Dim)
+		];
+		Card->AddSlot().AutoHeight().Padding(0.f, 2.f)
+		[
+			Pair(FText::FromString(UTF8_TO_TCHAR(Reading->Building.c_str())), FSResourceInfo::ClockText(Reading->Clock), true)
+		];
+		Card->AddSlot().AutoHeight().Padding(0.f, 2.f)
+		[
+			Pair(LOCTEXT("TipShards", "Power Shards"), FText::AsNumber(Reading->PowerShards))
+		];
+		if (Reading->TakesSomersloops)
+		{
+			Card->AddSlot().AutoHeight().Padding(0.f, 2.f)
+			[
+				Pair(LOCTEXT("TipSomersloops", "Somersloops"), FText::AsNumber(Reading->Somersloops))
+			];
+		}
+		if (bWell)
+		{
+			Card->AddSlot().AutoHeight().Padding(0.f, 2.f)
+			[
+				Pair(LOCTEXT("TipWellExtractors", "Extractors"),
+				     FText::Format(LOCTEXT("TipOfSatellites", "{0} of {1}"), FText::AsNumber(Reading->SatelliteExtractors),
+				                   FText::AsNumber(static_cast<int32>(Node.Satellites.size()))))
+			];
+		}
+		if (const std::optional<Domain::Output> Output = State->OutputOf(Node))
+		{
+			Card->AddSlot().AutoHeight().Padding(0.f, 2.f)
+			[
+				Pair(LOCTEXT("TipOutput", "Output"), YieldText(Output->Rate, Output->Unit), true)
+			];
+		}
 	}
 	const std::vector<Domain::ExtractionRow> Rows = State->ExtractionFor(Node);
 	if (Rows.empty())

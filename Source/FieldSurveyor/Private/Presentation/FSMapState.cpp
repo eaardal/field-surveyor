@@ -79,6 +79,7 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 			FindResources.insert(Find.Resource);
 		}
 		Scannable = Survey->Scannable();
+		Readings = Survey->ExtractorReadings();
 		Uplink = Survey->Uplink();
 		Stations.Reset();
 		for (TActorIterator<AFSSurveyStation> It(World); It; ++It)
@@ -171,12 +172,29 @@ bool FFSMapState::Shows(size_t NodeIndex) const
 
 std::vector<Domain::ExtractionRow> FFSMapState::ExtractionFor(const Domain::Node& Node) const
 {
-	auto Known = FluidResources.find(Node.Resource);
+	return Domain::ExtractionTable(Node, IsFluid(Node.Resource), Extractors, Multipliers);
+}
+
+bool FFSMapState::IsFluid(const Domain::ResourceId& Resource) const
+{
+	auto Known = FluidResources.find(Resource);
 	if (Known == FluidResources.end())
 	{
-		Known = FluidResources.emplace(Node.Resource, FFSWorldReader::IsFluid(Node.Resource)).first;
+		Known = FluidResources.emplace(Resource, FFSWorldReader::IsFluid(Resource)).first;
 	}
-	return Domain::ExtractionTable(Node, Known->second, Extractors, Multipliers);
+	return Known->second;
+}
+
+const Domain::ExtractorReading* FFSMapState::ReadingOf(const Domain::Node& Node) const
+{
+	const auto Found = Readings.find(Node.Id);
+	return Found == Readings.end() ? nullptr : &Found->second;
+}
+
+std::optional<Domain::Output> FFSMapState::OutputOf(const Domain::Node& Node) const
+{
+	const Domain::ExtractorReading* Reading = ReadingOf(Node);
+	return Reading ? Domain::OutputNow(Node, IsFluid(Node.Resource), *Reading, Extractors, Multipliers) : std::nullopt;
 }
 
 void FFSMapState::ReadRevealedMap(UWorld* World)

@@ -170,8 +170,12 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 	}
 
 	// Charts the middle four tiles and places the nodes on them; returns the first node's id.
+	// The node with a building on it, once furnished.
+	std::optional<FFSExtractorRead> Built;
+
 	std::optional<Domain::NodeId> Furnish(const FFSMapState& State)
 	{
+		Built.reset();
 		UClass* Blueprint = LoadClass<AFGResourceNode>(nullptr, TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"));
 		Domain::ResourceSet Scannable;
 		std::optional<Domain::NodeId> First;
@@ -194,6 +198,16 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 			if (!First)
 			{
 				First = Domain::NodeId{TCHAR_TO_UTF8(*Node->GetPathName())};
+			}
+			else if (Shot.bClaimed && !Built)
+			{
+				// A Miner Mk.2 on the claimed iron node, overclocked, for Extractor Telemetry.
+				Built = FFSExtractorRead{
+					.Node = Domain::NodeId{TCHAR_TO_UTF8(*Node->GetPathName())},
+					.Building = LoadClass<UObject>(nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C")),
+				};
+				Built->Reading.Clock = 1.5;
+				Built->Reading.PowerShards = 1;
 			}
 			if (Shot.bSeen)
 			{
@@ -218,6 +232,8 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 		Survey->UseScannable(Scannable);
 		Survey->RefreshNodes();
 		Survey->RefreshFinds();
+		Survey->UseExtractors(Built ? std::vector<FFSExtractorRead>{*Built} : std::vector<FFSExtractorRead>{});
+		Survey->RefreshExtractors();
 		(void)Survey->SeeNodes(Seen);
 		FFSSpecPurse Payer;
 		Payer.CouponCount = 20;
@@ -271,6 +287,16 @@ void FFSShotsSpec::Define()
 				const FVector2D At = Screen->MapState()->View.ToLocal(Screen->MapState()->MapPointOf(Node->Location), MapSize);
 				Screen->Map()->HoverAt(At, MapSize);
 				FSShots::Shoot(*this, Screen, TEXT("station-tooltip"));
+			}
+			// Over the claimed iron node, with its miner read.
+			const Domain::Node* Claimed = Built ? Screen->MapState()->FindNode(Built->Node) : nullptr;
+			if (Claimed && MapSize.X > 0.0)
+			{
+				Screen->MapState()->SelectedNode = Claimed->Id;
+				Screen->Map()->Refresh(1.f);
+				const FVector2D At = Screen->MapState()->View.ToLocal(Screen->MapState()->MapPointOf(Claimed->Location), MapSize);
+				Screen->Map()->HoverAt(At, MapSize);
+				FSShots::Shoot(*this, Screen, TEXT("station-telemetry-tooltip"));
 			}
 			// And over the Somersloop.
 			const Domain::Node* Find = Screen->MapState()->FindNode(Domain::NodeId{std::string("Find.") + FSShots::Finds[0].Resource});

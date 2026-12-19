@@ -56,6 +56,9 @@ public:
 
 	// What each building that fits the node gets from it, for its tooltip.
 	std::vector<FieldSurveyor::Domain::ExtractionRow> ExtractionFor(const FieldSurveyor::Domain::Node& Node) const;
+	// The building on the node, with Extractor Telemetry, and what it gets from the node now.
+	const FieldSurveyor::Domain::ExtractorReading* ReadingOf(const FieldSurveyor::Domain::Node& Node) const;
+	std::optional<FieldSurveyor::Domain::Output> OutputOf(const FieldSurveyor::Domain::Node& Node) const;
 
 	// Set by the player.
 	FFSMapView View;
@@ -88,6 +91,8 @@ public:
 	double NowSeconds = 0.0;
 	// Read from the game once: the buildings that take from nodes, and the purity multipliers.
 	std::vector<FieldSurveyor::Domain::Extractor> Extractors;
+	// The buildings on claimed nodes (Extractor Telemetry), by node id.
+	std::map<FieldSurveyor::Domain::NodeId, FieldSurveyor::Domain::ExtractorReading> Readings;
 	FieldSurveyor::Domain::PurityMultipliers Multipliers;
 
 private:
@@ -99,6 +104,7 @@ private:
 	uint32 RevealedCrc = 0;
 	double SinceRevealedRead = 0.0;
 
+	bool IsFluid(const FieldSurveyor::Domain::ResourceId& Resource) const;
 	mutable std::map<FieldSurveyor::Domain::ResourceId, bool> FluidResources;
 	bool bShowSweeps = true;
 	double SinceSlowRead = 0.0;

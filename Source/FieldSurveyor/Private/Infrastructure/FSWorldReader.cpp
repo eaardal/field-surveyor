@@ -9,7 +9,10 @@
 #include "FGRecipe.h"
 #include "FGRecipeManager.h"
 #include "FGResourceNodeGeyser.h"
+#include "FGInventoryComponent.h"
 #include "FGScannableSubsystem.h"
+#include "Resources/FGPowerShardDescriptor.h"
+#include "Buildables/FGBuildableResourceExtractorBase.h"
 #include "FGWorldScannableData.h"
 #include "FGUnlockSubsystem.h"
 #include "Infrastructure/FSText.h"
@@ -397,11 +400,89 @@ namespace
 	// The game's fluids count in litres: a thousand to the cubic metre.
 	constexpr double LitresPerCubicMetre = 1000.0;
 
-	std::string BuildingName(const UClass* Buildable)
+}
+
+std::string FFSWorldReader::BuildingName(const UClass* Buildable)
+{
+	const AFGBuildable* Defaults = Buildable ? Cast<AFGBuildable>(Buildable->GetDefaultObject()) : nullptr;
+	if (!Defaults)
 	{
-		const FString Name = Buildable->GetDefaultObject<AFGBuildable>()->mDisplayName.ToString();
-		return FSText::ToStd(Name.IsEmpty() ? Buildable->GetName() : Name);
+		return std::string();
 	}
+	const FString Name = Defaults->mDisplayName.ToString();
+	return FSText::ToStd(Name.IsEmpty() ? Buildable->GetName() : Name);
+}
+
+Domain::ExtractorReading FFSWorldReader::ReadingOf(const AFGBuildableFactory* Factory)
+{
+	Domain::ExtractorReading Reading;
+	Reading.Clock = Factory->GetCurrentPotential();
+	Reading.ProductionBoost = Factory->GetCurrentProductionBoost();
+	Reading.TakesSomersloops = Factory->CanChangeProductionBoost();
+	const UFGInventoryComponent* Slots = Factory->GetPotentialInventory();
+	if (!Slots)
+	{
+		return Reading;
+	}
+	for (const FInventoryStack& Stack : Slots->mInventoryStacks)
+	{
+		const UClass* Item = Stack.Item.GetItemClass();
+		const UFGPowerShardDescriptor* Shard = Item && Stack.NumItems > 0 ? Cast<UFGPowerShardDescriptor>(Item->GetDefaultObject()) : nullptr;
+		if (!Shard)
+		{
+			continue;
+		}
+		const bool bSomersloop = Shard->mPowerShardType == EPowerShardType::PST_ProductionBoost
+			|| Item->GetName().StartsWith(TEXT("Desc_WAT1"));
+		(bSomersloop ? Reading.Somersloops : Reading.PowerShards) += Stack.NumItems;
+	}
+	return Reading;
+}
+
+std::vector<FFSExtractorRead> FFSWorldReader::ExtractorsBuilt(const UWorld* World)
+{
+	std::vector<FFSExtractorRead> Built;
+	if (!World)
+	{
+		return Built;
+	}
+	std::map<const AActor*, size_t> ByNode;
+	auto Add = [&](const AFGBuildableFactory* Factory, const AActor* Node)
+	{
+		if (Node && !ByNode.contains(Node))
+		{
+			ByNode.emplace(Node, Built.size());
+			Built.push_back(FFSExtractorRead{.Node = IdOf(Node), .Building = Factory->GetClass(), .Reading = ReadingOf(Factory)});
+		}
+	};
+	// The satellites' extractors, by their well's core.
+	std::map<const AActor*, int> OnSatellites;
+	for (TActorIterator<AFGBuildableResourceExtractorBase> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		const AActor* Node = It->GetExtractableResourceActor();
+		if (AFGResourceNodeFrackingSatellite* Satellite = Cast<AFGResourceNodeFrackingSatellite>(const_cast<AActor*>(Node)))
+		{
+			if (const AActor* Core = Satellite->GetCore().Get())
+			{
+				++OnSatellites[Core];
+			}
+			continue;
+		}
+		Add(*It, Node);
+	}
+	for (TActorIterator<AFGBuildableGeneratorGeoThermal> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		Add(*It, It->mExtractableResource);
+	}
+	for (const auto& [Core, Count] : OnSatellites)
+	{
+		if (const auto Found = ByNode.find(Core); Found != ByNode.end())
+		{
+			Built[Found->second].Reading.SatelliteExtractors = Count;
+		}
+	}
+	std::ranges::sort(Built, {}, &FFSExtractorRead::Node);
+	return Built;
 }
 
 std::vector<Domain::Extractor> FFSWorldReader::Extractors()

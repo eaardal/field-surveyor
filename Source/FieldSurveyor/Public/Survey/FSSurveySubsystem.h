@@ -14,6 +14,7 @@
 #include "Domain/SurveyGrid.h"
 #include "Domain/Sweep.h"
 
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -71,6 +72,14 @@ public:
 	void RefreshFinds();
 	// Holds the finds to these, in place of the game's lists (a spec's); empty: the game's.
 	void UseFinds(std::optional<std::vector<FFSFind>> Finds);
+
+	// What Extractor Telemetry shows: the building on each claimed node, by node id, as the server
+	// last read it. None until the research is bought.
+	const std::map<FieldSurveyor::Domain::NodeId, FieldSurveyor::Domain::ExtractorReading>& ExtractorReadings();
+	// On the server: reads the buildings again, and tells the clients, once the research is bought.
+	void RefreshExtractors();
+	// Holds the buildings to these, in place of the world's (a spec's); empty: the world's.
+	void UseExtractors(std::optional<std::vector<FFSExtractorRead>> Built) { ExtractorsOverride = std::move(Built); }
 
 	// --- The nodes players have seen, on the server
 
@@ -142,6 +151,8 @@ private:
 	void OnRep_NodeStates();
 	UFUNCTION()
 	void OnRep_FindStates();
+	UFUNCTION()
+	void OnRep_Extractors();
 
 	// After a pin change on the server: the records for the save and the clients.
 	void WritePins();
@@ -192,6 +203,10 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_FindStates)
 	int32 mFindCount = 0;
 
+	// The buildings on claimed nodes, for Extractor Telemetry; empty without it.
+	UPROPERTY(ReplicatedUsing = OnRep_Extractors)
+	TArray<FFSExtractorRecord> mExtractors;
+
 	// The nodes players have seen, by path, for the save.
 	UPROPERTY(SaveGame)
 	TArray<FString> mSeenNodes;
@@ -213,6 +228,10 @@ private:
 	std::vector<FFSFind> FindSources;
 	bool bFindsRead = false;
 	std::optional<std::vector<FFSFind>> FindsOverride;
+	// mExtractors, by node id, built again when it changes.
+	std::map<FieldSurveyor::Domain::NodeId, FieldSurveyor::Domain::ExtractorReading> ReadingCache;
+	bool bReadingsStale = true;
+	std::optional<std::vector<FFSExtractorRead>> ExtractorsOverride;
 	TSet<FString> SeenLookup;
 	// On a client: the nodes already asked to be kept as seen.
 	TSet<FString> AskedToSee;

@@ -356,6 +356,20 @@ FText SFSSelectionPanel::NodeText() const
 	}
 	Text.AppendLine(FText::Format(LOCTEXT("NodeSummary", "{0}, {1}, {2}"), FSResourceInfo::KindName(Node->Kind),
 	                              FSResourceInfo::PurityName(Node->Purity), Claimed(Node->Claimed)));
+	// The building on it, with Extractor Telemetry.
+	if (const Domain::ExtractorReading* Reading = State->ReadingOf(*Node))
+	{
+		Text.AppendLine(FText::Format(LOCTEXT("BuiltAt", "{0} at {1}"), FText::FromString(UTF8_TO_TCHAR(Reading->Building.c_str())),
+		                              FSResourceInfo::ClockText(Reading->Clock)));
+		Text.AppendLine(Reading->TakesSomersloops
+			? FText::Format(LOCTEXT("ShardsAndSloops", "Power Shards {0}, Somersloops {1}"), FText::AsNumber(Reading->PowerShards),
+			                FText::AsNumber(Reading->Somersloops))
+			: FText::Format(LOCTEXT("ShardsOnly", "Power Shards {0}"), FText::AsNumber(Reading->PowerShards)));
+		if (const std::optional<Domain::Output> Output = State->OutputOf(*Node))
+		{
+			Text.AppendLine(FText::Format(LOCTEXT("OutputNow", "Output {0}"), FSResourceInfo::RateText(Output->Rate, Output->Unit)));
+		}
+	}
 	if (!Node->Satellites.empty())
 	{
 		Text.AppendLine(FText::Format(LOCTEXT("Satellites", "{0} satellite nodes:"), FText::AsNumber(static_cast<int32>(Node->Satellites.size()))));

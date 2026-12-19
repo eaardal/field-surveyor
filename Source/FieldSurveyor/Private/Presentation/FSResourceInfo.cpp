@@ -108,6 +108,29 @@ namespace FSResourceInfo
 		return FSUiStyle::Phosphor;
 	}
 
+	FText RateText(const Domain::Yield& Rate, Domain::YieldUnit Unit)
+	{
+		FNumberFormattingOptions Options;
+		Options.MaximumFractionalDigits = 1;
+		const FText Number = FMath::IsNearlyEqual(Rate.Low, Rate.High)
+			? FText::AsNumber(Rate.Low, &Options)
+			: FText::Format(LOCTEXT("YieldRange", "{0}-{1}"), FText::AsNumber(Rate.Low, &Options), FText::AsNumber(Rate.High, &Options));
+		switch (Unit)
+		{
+		case Domain::YieldUnit::ItemsPerMinute: return FText::Format(LOCTEXT("PerMinute", "{0} /min"), Number);
+		case Domain::YieldUnit::CubicMetresPerMinute: return FText::Format(LOCTEXT("CubicPerMinute", "{0} m³/min"), Number);
+		case Domain::YieldUnit::Megawatts: return FText::Format(LOCTEXT("Megawatts", "{0} MW"), Number);
+		}
+		return Number;
+	}
+
+	FText ClockText(double Clock)
+	{
+		FNumberFormattingOptions Options;
+		Options.MaximumFractionalDigits = 1;
+		return FText::Format(LOCTEXT("Clock", "{0}%"), FText::AsNumber(Clock * 100.0, &Options));
+	}
+
 	FText KindBeside(Domain::NodeKind Kind)
 	{
 		return Domain::IsFind(Kind) && Kind != Domain::NodeKind::CrashSite ? FText() : KindName(Kind);

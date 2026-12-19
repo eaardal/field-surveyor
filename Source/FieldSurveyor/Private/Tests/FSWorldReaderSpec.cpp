@@ -3,7 +3,10 @@
 
 #include "Infrastructure/FSWorldReader.h"
 
+#include "Buildables/FGBuildableFrackingActivator.h"
+#include "Buildables/FGBuildableResourceExtractor.h"
 #include "Buildables/FGBuildableSpaceElevator.h"
+#include "FGInventoryComponent.h"
 #include "Engine/World.h"
 #include "FGResourceNodeGeyser.h"
 #include "FGScannableSubsystem.h"
@@ -304,6 +307,88 @@ void FFSWorldReaderSpec::Define()
 		Scannables->mDestroyedPickups.Add(Slug.ActorGuid);
 		const std::vector<bool> Taken = FFSWorldReader::Taken(World, Finds);
 		TestTrue(TEXT("the slug picked up since"), Taken[static_cast<size_t>(SlugFind - Finds.data())]);
+	});
+
+	It("reads the building on each node: its kind, clock, Power Shards and Somersloops, and a well's satellite extractors", [this]()
+	{
+		AFGResourceNode* Node = Place<AFGResourceNode>(NodeBlueprint, Iron, FVector(0.0, 0.0, 0.0));
+		AFGResourceNodeFrackingCore* Core = Place<AFGResourceNodeFrackingCore>(CoreBlueprint, Water, FVector(9000.0, 0.0, 0.0));
+		AFGResourceNodeFrackingSatellite* Satellite = Place<AFGResourceNodeFrackingSatellite>(SatelliteBlueprint, Water, FVector(9500.0, 0.0, 0.0));
+		UClass* Miner = LoadClass<AFGBuildableResourceExtractor>(nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C"));
+		UClass* Pressurizer = LoadClass<AFGBuildableFrackingActivator>(
+			nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/FrackingSmasher/Build_FrackingSmasher.Build_FrackingSmasher_C"));
+		UClass* Extractor = LoadClass<AFGBuildableResourceExtractor>(
+			nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/FrackingExtractor/Build_FrackingExtractor.Build_FrackingExtractor_C"));
+		UClass* Shard = LoadClass<UFGItemDescriptor>(nullptr, TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"));
+		UClass* Sloop = LoadClass<UFGItemDescriptor>(nullptr, TEXT("/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"));
+		if (!Node || !Core || !Satellite || !TestNotNull(TEXT("the miner"), Miner) || !TestNotNull(TEXT("the pressurizer"), Pressurizer)
+			|| !TestNotNull(TEXT("the extractor"), Extractor) || !TestNotNull(TEXT("shards"), Shard) || !TestNotNull(TEXT("Somersloops"), Sloop))
+		{
+			return;
+		}
+		Satellite->mCore = Core;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		auto Build = [&](UClass* Class, AActor* On, float Clock) -> AFGBuildableResourceExtractorBase*
+		{
+			AFGBuildableResourceExtractorBase* Building = World->SpawnActor<AFGBuildableResourceExtractorBase>(Class, FTransform(On->GetActorLocation()), Params);
+			if (Building)
+			{
+				Building->mExtractableResource = On;
+				Building->mCurrentPotential = Clock;
+				Building->mCurrentProductionBoost = 1.f;
+				Building->mCanChangeProductionBoost = false;
+				Building->mInventoryPotential = nullptr;
+			}
+			return Building;
+		};
+		AFGBuildableResourceExtractorBase* OnNode = Build(Miner, Node, 1.5f);
+		AFGBuildableResourceExtractorBase* OnCore = Build(Pressurizer, Core, 0.75f);
+		AFGBuildableResourceExtractorBase* OnSatellite = Build(Extractor, Satellite, 1.f);
+		if (!TestTrue(TEXT("built"), OnNode && OnCore && OnSatellite))
+		{
+			return;
+		}
+		// Two Power Shards and a Somersloop in its slots, as a mod's building might take.
+		UFGInventoryComponent* Slots = NewObject<UFGInventoryComponent>(OnNode);
+		// FInventoryItem's constructor is a stub here: set its class by reflection.
+		auto Stack = [](UClass* Item, int32 Count)
+		{
+			FInventoryStack Each;
+			FindFProperty<FObjectPropertyBase>(FInventoryItem::StaticStruct(), TEXT("ItemClass"))->SetObjectPropertyValue_InContainer(&Each.Item, Item);
+			Each.NumItems = Count;
+			return Each;
+		};
+		const FInventoryStack Shards = Stack(Shard, 2);
+		const FInventoryStack Somersloop = Stack(Sloop, 1);
+		Slots->mInventoryStacks = {Shards, Somersloop};
+		OnNode->mInventoryPotential = Slots;
+		OnNode->mCanChangeProductionBoost = true;
+		OnNode->mCurrentProductionBoost = 2.f;
+
+		const std::vector<FFSExtractorRead> Built = FFSWorldReader::ExtractorsBuilt(World);
+		TestEqual(TEXT("one on the node, one on the well; the satellite's counted with the well"), static_cast<int32>(Built.size()), 2);
+		const auto Of = [&](const AActor* On) -> const FFSExtractorRead*
+		{
+			const auto Found = std::ranges::find(Built, FFSWorldReader::IdOf(On), &FFSExtractorRead::Node);
+			return Found == Built.end() ? nullptr : &*Found;
+		};
+		if (const FFSExtractorRead* Read = Of(Node); TestNotNull(TEXT("the miner, read"), Read))
+		{
+			TestTrue(TEXT("a Miner Mk.2"), Read->Building == Miner);
+			TestEqual(TEXT("at 150%"), Read->Reading.Clock, 1.5);
+			TestEqual(TEXT("two Power Shards"), Read->Reading.PowerShards, 2);
+			TestEqual(TEXT("a Somersloop"), Read->Reading.Somersloops, 1);
+			TestTrue(TEXT("which it takes"), Read->Reading.TakesSomersloops);
+			TestEqual(TEXT("doubling it"), Read->Reading.ProductionBoost, 2.0);
+		}
+		if (const FFSExtractorRead* Read = Of(Core); TestNotNull(TEXT("the pressurizer, read"), Read))
+		{
+			TestTrue(TEXT("the pressurizer"), Read->Building == Pressurizer);
+			TestEqual(TEXT("at 75%"), Read->Reading.Clock, 0.75);
+			TestEqual(TEXT("no shards"), Read->Reading.PowerShards, 0);
+			TestEqual(TEXT("one satellite extractor"), Read->Reading.SatelliteExtractors, 1);
+		}
 	});
 }
 

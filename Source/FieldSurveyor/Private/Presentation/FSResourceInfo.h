@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+#include "Domain/Extraction.h"
 #include "Domain/Ids.h"
 #include "Domain/Node.h"
 #include "Domain/Purity.h"
@@ -23,6 +24,10 @@ namespace FSResourceInfo
 	FText PurityName(FieldSurveyor::Domain::Purity Purity);
 	FLinearColor PurityColor(FieldSurveyor::Domain::Purity Purity);
 	FText KindName(FieldSurveyor::Domain::NodeKind Kind);
+	// "120 /min", "4.5 m³/min", "100-500 MW".
+	FText RateText(const FieldSurveyor::Domain::Yield& Rate, FieldSurveyor::Domain::YieldUnit Unit);
+	// A clock speed, 1 at 100%: "150%", "72.5%".
+	FText ClockText(double Clock);
 	// What a node is, beside its resource's name: its kind, but nothing for a find that its
 	// resource already names (a Somersloop, a Power Slug).
 	FText KindBeside(FieldSurveyor::Domain::NodeKind Kind);
