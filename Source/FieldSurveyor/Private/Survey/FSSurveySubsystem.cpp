@@ -120,6 +120,8 @@ void AFSSurveySubsystem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFSSurveySubsystem, mClaimedBits);
 	DOREPLIFETIME(AFSSurveySubsystem, mSeenBits);
 	DOREPLIFETIME(AFSSurveySubsystem, mNodeCount);
+	DOREPLIFETIME(AFSSurveySubsystem, mTakenBits);
+	DOREPLIFETIME(AFSSurveySubsystem, mFindCount);
 	DOREPLIFETIME(AFSSurveySubsystem, mTilePrice);
 }
 
@@ -159,6 +161,83 @@ void AFSSurveySubsystem::RefreshNodes()
 	{
 		ApplyNodeStates();
 	}
+}
+
+const std::vector<Domain::Node>& AFSSurveySubsystem::Finds()
+{
+	ReadFinds();
+	return FindCache;
+}
+
+void AFSSurveySubsystem::ReadFinds()
+{
+	if (bFindsRead)
+	{
+		return;
+	}
+	bFindsRead = true;
+	// The lists are cooked with the map, so they are read once; only what is taken changes.
+	FindSources = FindsOverride ? *FindsOverride : FFSWorldReader::Finds(GetWorld());
+	FindCache.clear();
+	FindCache.reserve(FindSources.size());
+	for (const FFSFind& Find : FindSources)
+	{
+		FindCache.push_back(Find.Node);
+	}
+	if (!HasAuthority())
+	{
+		ApplyFindStates();
+	}
+}
+
+void AFSSurveySubsystem::UseFinds(std::optional<std::vector<FFSFind>> Finds)
+{
+	FindsOverride = std::move(Finds);
+	bFindsRead = false;
+	ReadFinds();
+}
+
+void AFSSurveySubsystem::RefreshFinds()
+{
+	ReadFinds();
+	bool bChanged = false;
+	// A spec's finds say themselves whether they are taken.
+	const std::vector<bool> Gone = FindsOverride ? std::vector<bool>() : FFSWorldReader::Taken(GetWorld(), FindSources);
+	for (size_t Index = 0; Index < FindSources.size(); ++Index)
+	{
+		const bool bTaken = FindsOverride ? FindSources[Index].Node.Claimed : Gone[Index];
+		bChanged = bChanged || FindCache[Index].Claimed != bTaken;
+		FindCache[Index].Claimed = bTaken;
+	}
+	TArray<uint8> Taken = BitsOf(FindCache, [](const Domain::Node& Find) { return Find.Claimed; });
+	if (Taken != mTakenBits || mFindCount != static_cast<int32>(FindCache.size()))
+	{
+		mTakenBits = MoveTemp(Taken);
+		mFindCount = static_cast<int32>(FindCache.size());
+		bChanged = true;
+	}
+	if (bChanged)
+	{
+		Changed();
+	}
+}
+
+void AFSSurveySubsystem::ApplyFindStates()
+{
+	if (!bFindsRead || mFindCount != static_cast<int32>(FindCache.size()) || mTakenBits.Num() * 8 < mFindCount)
+	{
+		return;
+	}
+	for (int32 Index = 0; Index < mFindCount; ++Index)
+	{
+		FindCache[Index].Claimed = BitOf(mTakenBits, Index);
+	}
+	OnChanged.Broadcast();
+}
+
+void AFSSurveySubsystem::OnRep_FindStates()
+{
+	ApplyFindStates();
 }
 
 void AFSSurveySubsystem::LoadSeen()
@@ -283,7 +362,8 @@ Domain::ResourceSet AFSSurveySubsystem::Scannable()
 	{
 		return *ScannableOverride;
 	}
-	return FFSWorldReader::Scannable(GetWorld(), Nodes(), Research());
+	(void)Nodes();
+	return FFSWorldReader::Scannable(GetWorld(), NodeCache, Finds(), Research());
 }
 
 Domain::ResearchDone AFSSurveySubsystem::Research() const
@@ -486,6 +566,7 @@ void AFSSurveySubsystem::Tick5s()
 	}
 	RefreshNodes();
 	PublishNodeStates();
+	RefreshFinds();
 }
 
 void AFSSurveySubsystem::PublishNodeStates()

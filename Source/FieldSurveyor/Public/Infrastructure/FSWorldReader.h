@@ -15,6 +15,17 @@
 
 class AFGResourceNodeBase;
 class UFGResourceDescriptor;
+struct FWorldScannableData;
+
+// A find, as the game's scannable lists hold it: its node, and how the game tells whether it is
+// still there.
+struct FFSFind
+{
+	FieldSurveyor::Domain::Node Node;
+	FGuid Guid;
+	// A crash site, which the game marks looted; else a pickup, which it marks destroyed.
+	bool bCrashSite = false;
+};
 
 // Reads what the Survey Map shows from the game world: the resource nodes, Resource Wells and
 // geysers; the Space Elevator the station links up to; the world map's bounds; and what the
@@ -38,12 +49,24 @@ public:
 	static FieldSurveyor::Domain::WorldBounds MapBounds(UWorld* World);
 	static const FieldSurveyor::Domain::WorldBounds DefaultMapBounds;
 
+	// Every find the game lists for the whole planet, cooked with the map so far-off ones are there
+	// too (AFGScannableSubsystem): Power Slugs, Somersloops, Mercer Spheres and crash sites, in node
+	// id order, each claimed once taken (Taken). Its other pickups (berries, nuts, mushrooms) are
+	// left out. None where the game has no lists.
+	static std::vector<FFSFind> Finds(const UWorld* World);
+	// Whether the game holds each find as picked up, or looted: the sets it saves, which its own
+	// DoesPickupExist and HasDropPodBeenLooted read. None taken where the game has no lists.
+	static std::vector<bool> Taken(const UWorld* World, const std::vector<FFSFind>& Finds);
+	// The find an entry of the game's lists is; empty for a pickup that is none.
+	static std::optional<FFSFind> FindOf(const FWorldScannableData& Entry, bool bCrashSite);
+
 	// What the player can sweep for (FieldSurveyor::Domain::ScannableResources): the Resource
 	// Scanner's list, Resource Wells once the pressurizer can be built, geysers once the
 	// Geothermal Generator can, and the finds whose research is done. Without the game's lists (in
 	// the editor), only the finds.
 	static FieldSurveyor::Domain::ResourceSet Scannable(UWorld* World,
 	                                                    const std::vector<FieldSurveyor::Domain::Node>& Nodes,
+	                                                    const std::vector<FieldSurveyor::Domain::Node>& Finds,
 	                                                    const FieldSurveyor::Domain::ResearchDone& Research);
 
 	// A resource's id: its descriptor class's path.

@@ -9,6 +9,8 @@
 #include "FGRecipe.h"
 #include "FGRecipeManager.h"
 #include "FGResourceNodeGeyser.h"
+#include "FGScannableSubsystem.h"
+#include "FGWorldScannableData.h"
 #include "FGUnlockSubsystem.h"
 #include "Infrastructure/FSText.h"
 #include "Resources/FGResourceDeposit.h"
@@ -114,6 +116,126 @@ std::vector<Domain::Node> FFSWorldReader::Nodes(const UWorld* World)
 	return Nodes;
 }
 
+namespace
+{
+	struct FFindClass
+	{
+		// The pickup's Blueprint class, or one it derives from.
+		const TCHAR* ClassName;
+		Domain::NodeKind Kind;
+		const TCHAR* Item;
+	};
+
+	const FFindClass FindClasses[] = {
+		{TEXT("BP_Crystal_C"), Domain::NodeKind::PowerSlug,
+		 TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal.Desc_Crystal_C")},
+		{TEXT("BP_Crystal_mk2_C"), Domain::NodeKind::PowerSlug,
+		 TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal_mk2.Desc_Crystal_mk2_C")},
+		{TEXT("BP_Crystal_mk3_C"), Domain::NodeKind::PowerSlug,
+		 TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal_mk3.Desc_Crystal_mk3_C")},
+		{TEXT("BP_WAT1_C"), Domain::NodeKind::Somersloop, TEXT("/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C")},
+		{TEXT("BP_WAT2_C"), Domain::NodeKind::MercerSphere, TEXT("/Game/FactoryGame/Prototype/WAT/Desc_WAT2.Desc_WAT2_C")},
+	};
+	// A crash site's find: the Hard Drive its drop pod holds.
+	const TCHAR* const HardDrive = TEXT("/Game/FactoryGame/Resource/Environment/CrashSites/Desc_HardDrive.Desc_HardDrive_C");
+
+	const FFindClass* FindClassOf(const UClass* Class)
+	{
+		for (const UClass* Each = Class; Each; Each = Each->GetSuperClass())
+		{
+			const FName Name = Each->GetFName();
+			for (const FFindClass& Find : FindClasses)
+			{
+				if (Name == Find.ClassName)
+				{
+					return &Find;
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	// The game's: one per world. Not AFGScannableSubsystem::Get, a stub in the editor.
+	const AFGScannableSubsystem* ScannablesOf(const UWorld* World)
+	{
+		for (TActorIterator<AFGScannableSubsystem> It(const_cast<UWorld*>(World)); It; ++It)
+		{
+			return *It;
+		}
+		return nullptr;
+	}
+}
+
+std::optional<FFSFind> FFSWorldReader::FindOf(const FWorldScannableData& Entry, bool bCrashSite)
+{
+	const FFindClass* Pickup = bCrashSite ? nullptr : FindClassOf(Entry.ActorClass.Get());
+	if (!bCrashSite && !Pickup)
+	{
+		return std::nullopt;
+	}
+	FString Path = Entry.Actor.ToSoftObjectPath().ToString();
+	if (Path.IsEmpty())
+	{
+		Path = Entry.ActorGuid.ToString();
+	}
+	FFSFind Find;
+	Find.Node.Id = Domain::NodeId{FSText::ToStd(Path)};
+	Find.Node.Resource = Domain::ResourceId{FSText::ToStd(bCrashSite ? HardDrive : Pickup->Item)};
+	Find.Node.Kind = bCrashSite ? Domain::NodeKind::CrashSite : Pickup->Kind;
+	Find.Node.Location = PointOf(Entry.ActorLocation);
+	Find.Guid = Entry.ActorGuid;
+	Find.bCrashSite = bCrashSite;
+	return Find;
+}
+
+std::vector<FFSFind> FFSWorldReader::Finds(const UWorld* World)
+{
+	std::vector<FFSFind> Found;
+	const AFGScannableSubsystem* Scannables = World ? ScannablesOf(World) : nullptr;
+	if (!Scannables)
+	{
+		return Found;
+	}
+	for (const FWorldScannableData& Entry : Scannables->GetAvailableItemPickups())
+	{
+		if (std::optional<FFSFind> Find = FindOf(Entry, false))
+		{
+			Found.push_back(std::move(*Find));
+		}
+	}
+	for (const FWorldScannableData& Entry : Scannables->GetAvailableDropPods())
+	{
+		if (std::optional<FFSFind> Find = FindOf(Entry, true))
+		{
+			Found.push_back(std::move(*Find));
+		}
+	}
+	std::ranges::sort(Found, {}, [](const FFSFind& Find) { return Find.Node.Id; });
+	const std::vector<bool> Gone = Taken(World, Found);
+	for (size_t Index = 0; Index < Found.size(); ++Index)
+	{
+		Found[Index].Node.Claimed = Gone[Index];
+	}
+	return Found;
+}
+
+std::vector<bool> FFSWorldReader::Taken(const UWorld* World, const std::vector<FFSFind>& Finds)
+{
+	std::vector<bool> Gone(Finds.size(), false);
+	const AFGScannableSubsystem* Scannables = World ? ScannablesOf(World) : nullptr;
+	if (!Scannables)
+	{
+		return Gone;
+	}
+	for (size_t Index = 0; Index < Finds.size(); ++Index)
+	{
+		const FFSFind& Find = Finds[Index];
+		Gone[Index] = Find.bCrashSite ? Scannables->mLootedDropPods.Contains(Find.Guid)
+		                              : Scannables->mDestroyedPickups.Contains(Find.Guid);
+	}
+	return Gone;
+}
+
 std::optional<Domain::WorldPoint> FFSWorldReader::Uplink(const UWorld* World)
 {
 	if (!World)
@@ -146,7 +268,7 @@ Domain::WorldBounds FFSWorldReader::MapBounds(UWorld* World)
 }
 
 Domain::ResourceSet FFSWorldReader::Scannable(UWorld* World, const std::vector<Domain::Node>& Nodes,
-                                              const Domain::ResearchDone& Research)
+                                              const std::vector<Domain::Node>& Finds, const Domain::ResearchDone& Research)
 {
 	Domain::ResourceSet ScannerList;
 	if (AFGUnlockSubsystem* Unlocks = World ? AFGUnlockSubsystem::Get(World) : nullptr)
@@ -160,8 +282,9 @@ Domain::ResourceSet FFSWorldReader::Scannable(UWorld* World, const std::vector<D
 		}
 	}
 	AFGRecipeManager* Recipes = World ? AFGRecipeManager::Get(World) : nullptr;
-	return Domain::ScannableResources(ScannerList, Nodes, CanBuild(Recipes, PressurizerRecipe), CanBuild(Recipes, GeothermalRecipe),
-	                                  Research);
+	const Domain::ResourceSet WithNodes = Domain::ScannableResources(
+		ScannerList, Nodes, CanBuild(Recipes, PressurizerRecipe), CanBuild(Recipes, GeothermalRecipe), Research);
+	return Domain::ScannableResources(WithNodes, Finds, false, false, Research);
 }
 
 Domain::ResourceId FFSWorldReader::IdOf(const UClass* Resource)

@@ -108,6 +108,24 @@ namespace FSResourceInfo
 		return FSUiStyle::Phosphor;
 	}
 
+	FText KindBeside(Domain::NodeKind Kind)
+	{
+		return Domain::IsFind(Kind) && Kind != Domain::NodeKind::CrashSite ? FText() : KindName(Kind);
+	}
+
+	FText ClaimName(const Domain::Node& Node)
+	{
+		if (!Domain::IsFind(Node.Kind))
+		{
+			return Node.Claimed ? LOCTEXT("ClaimNameClaimed", "claimed") : LOCTEXT("ClaimNameUnclaimed", "unclaimed");
+		}
+		if (Node.Kind == Domain::NodeKind::CrashSite)
+		{
+			return Node.Claimed ? LOCTEXT("Looted", "looted") : LOCTEXT("NotLooted", "not looted");
+		}
+		return Node.Claimed ? LOCTEXT("PickedUp", "picked up") : LOCTEXT("NotPickedUp", "not picked up");
+	}
+
 	FText KindName(Domain::NodeKind Kind)
 	{
 		switch (Kind)

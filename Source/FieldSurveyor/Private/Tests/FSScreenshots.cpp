@@ -64,6 +64,25 @@ namespace FSShots
 		{TEXT("/Game/FactoryGame/Resource/RawResources/Stone/Desc_Stone.Desc_Stone_C"), {0.8, 0.22}, RP_Pure, true},
 	};
 
+	struct FShotFind
+	{
+		const char* Resource;
+		FieldSurveyor::Domain::NodeKind Kind;
+		FVector2D MapPoint;
+		bool bTaken;
+	};
+
+	// Finds on the charted tiles: a Somersloop, a Mercer Sphere, a Power Slug, and a looted crash
+	// site.
+	const FShotFind Finds[] = {
+		{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C", FieldSurveyor::Domain::NodeKind::Somersloop, {0.47, 0.5}, false},
+		{"/Game/FactoryGame/Prototype/WAT/Desc_WAT2.Desc_WAT2_C", FieldSurveyor::Domain::NodeKind::MercerSphere, {0.6, 0.38}, false},
+		{"/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal_mk2.Desc_Crystal_mk2_C", FieldSurveyor::Domain::NodeKind::PowerSlug,
+		 {0.36, 0.55}, false},
+		{"/Game/FactoryGame/Resource/Environment/CrashSites/Desc_HardDrive.Desc_HardDrive_C", FieldSurveyor::Domain::NodeKind::CrashSite,
+		 {0.55, 0.53}, true},
+	};
+
 	FString Folder()
 	{
 		FString Dir;
@@ -181,8 +200,24 @@ BEGIN_DEFINE_SPEC(FFSShotsSpec, "FSShots", EAutomationTestFlags::EditorContext |
 				Seen.push_back(Domain::NodeId{TCHAR_TO_UTF8(*Node->GetPathName())});
 			}
 		}
+		std::vector<FFSFind> Finds;
+		for (const FSShots::FShotFind& Shot : FSShots::Finds)
+		{
+			FFSFind Find;
+			Find.Node.Id = Domain::NodeId{std::string("Find.") + Shot.Resource};
+			Find.Node.Resource = Domain::ResourceId{Shot.Resource};
+			Find.Node.Kind = Shot.Kind;
+			Find.Node.Location = State.WorldPointOf(Shot.MapPoint);
+			Find.Node.Claimed = Shot.bTaken;
+			Find.bCrashSite = Shot.Kind == Domain::NodeKind::CrashSite;
+			Finds.push_back(Find);
+			Scannable.insert(Find.Node.Resource);
+		}
+		Survey->UseFinds(Finds);
+		Survey->UseResearch(Domain::ResearchDone::Everything());
 		Survey->UseScannable(Scannable);
 		Survey->RefreshNodes();
+		Survey->RefreshFinds();
 		(void)Survey->SeeNodes(Seen);
 		FFSSpecPurse Payer;
 		Payer.CouponCount = 20;
@@ -236,6 +271,15 @@ void FFSShotsSpec::Define()
 				const FVector2D At = Screen->MapState()->View.ToLocal(Screen->MapState()->MapPointOf(Node->Location), MapSize);
 				Screen->Map()->HoverAt(At, MapSize);
 				FSShots::Shoot(*this, Screen, TEXT("station-tooltip"));
+			}
+			// And over the Somersloop.
+			const Domain::Node* Find = Screen->MapState()->FindNode(Domain::NodeId{std::string("Find.") + FSShots::Finds[0].Resource});
+			if (Find && MapSize.X > 0.0)
+			{
+				Screen->MapState()->SelectedNode = Find->Id;
+				const FVector2D At = Screen->MapState()->View.ToLocal(Screen->MapState()->MapPointOf(Find->Location), MapSize);
+				Screen->Map()->HoverAt(At, MapSize);
+				FSShots::Shoot(*this, Screen, TEXT("station-find-tooltip"));
 			}
 		}
 	});

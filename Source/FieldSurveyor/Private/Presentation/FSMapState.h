@@ -44,6 +44,9 @@ public:
 	const FieldSurveyor::Domain::Node* FindNode(const FieldSurveyor::Domain::NodeId& Id) const;
 	// Whether the map draws the node now: shown by the survey and let through by the filters.
 	bool Shows(size_t NodeIndex) const;
+	// Whether the resource is one of the finds' (a Power Slug, a Somersloop, a Mercer Sphere, a
+	// crash site's Hard Drive), which the lists show apart.
+	bool IsFind(const FieldSurveyor::Domain::ResourceId& Resource) const { return FindResources.contains(Resource); }
 
 	// The fog over the uncharted tile: the game's own map, as far as the player has uncovered it.
 	// None while the game has no fog of war (in the editor).
@@ -70,7 +73,9 @@ public:
 	std::optional<FieldSurveyor::Domain::SurveyGrid> Grid;
 	FieldSurveyor::Domain::ChartedTiles Charted;
 	FieldSurveyor::Domain::ResourceSet Scannable;
+	// The nodes, then the finds.
 	std::vector<FieldSurveyor::Domain::Node> Nodes;
+	FieldSurveyor::Domain::ResourceSet FindResources;
 	// One for each node, in the same order.
 	std::vector<FieldSurveyor::Domain::MarkerVisibility> Visibility;
 	std::map<FieldSurveyor::Domain::ResourceId, FieldSurveyor::Domain::PurityCounts> Counts;

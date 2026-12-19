@@ -13,7 +13,8 @@ class FFSMapState;
 class SBox;
 
 // The card beside the cursor over a node marker: the node's resource, kind, purity and claim, and
-// what each building that fits it gets from it at 100% and at 250% (Domain::ExtractionTable).
+// what each building that fits it gets from it at 100% and at 250% (Domain::ExtractionTable). For
+// a find, only what it is and whether it is still there.
 // It lies over the Survey Map, the same size, and lets every click through.
 class SFSNodeTooltip : public SCompoundWidget
 {
@@ -30,6 +31,7 @@ public:
 
 private:
 	TSharedRef<SWidget> MakeCard(const FieldSurveyor::Domain::Node& Node) const;
+	static TSharedRef<SWidget> Framed(const TSharedRef<SWidget>& Card);
 	FVector2D CardPosition() const;
 	FVector2D CardSize() const;
 

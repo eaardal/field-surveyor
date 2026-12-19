@@ -208,6 +208,51 @@ void FFSSurveySubsystemSpec::Define()
 			TestTrue(TEXT("seen after loading"), Node.Seen);
 		}
 	});
+
+	It("tells the clients which finds are taken, one bit per find, apart from the nodes", [this]()
+	{
+		auto Find = [](const char* Id, Domain::NodeKind Kind, bool bTaken)
+		{
+			FFSFind Each;
+			Each.Node.Id = Domain::NodeId{Id};
+			Each.Node.Kind = Kind;
+			Each.Node.Resource = Domain::ResourceId{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"};
+			Each.Node.Claimed = bTaken;
+			Each.Guid = FGuid::NewGuid();
+			Each.bCrashSite = Kind == Domain::NodeKind::CrashSite;
+			return Each;
+		};
+		Survey->UseFinds(std::vector<FFSFind>{Find("a", Domain::NodeKind::Somersloop, false), Find("b", Domain::NodeKind::Somersloop, true),
+		                                      Find("c", Domain::NodeKind::CrashSite, true)});
+		Survey->RefreshFinds();
+		TestEqual(TEXT("three finds"), Survey->mFindCount, 3);
+		TestTrue(TEXT("bits"), Survey->mTakenBits == TArray<uint8>{0b110});
+		TestEqual(TEXT("no nodes among them"), Survey->mNodeCount, 0);
+
+		// A client reads the same lists, and takes what is taken from the server.
+		AFSSurveySubsystem* Client = World->SpawnActor<AFSSurveySubsystem>();
+		Client->SetRole(ROLE_SimulatedProxy);
+		Client->UseFinds(std::vector<FFSFind>{Find("a", Domain::NodeKind::Somersloop, false), Find("b", Domain::NodeKind::Somersloop, false),
+		                                      Find("c", Domain::NodeKind::CrashSite, false)});
+		Client->mFindCount = Survey->mFindCount;
+		Client->mTakenBits = Survey->mTakenBits;
+		Client->OnRep_FindStates();
+		const std::vector<Domain::Node>& Finds = Client->Finds();
+		TestTrue(TEXT("as the server has them"), !Finds[0].Claimed && Finds[1].Claimed && Finds[2].Claimed);
+	});
+
+	It("sweeps for a find once its research is bought", [this]()
+	{
+		FFSFind Sloop;
+		Sloop.Node.Id = Domain::NodeId{"a"};
+		Sloop.Node.Kind = Domain::NodeKind::Somersloop;
+		Sloop.Node.Resource = Domain::ResourceId{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"};
+		Survey->UseFinds(std::vector<FFSFind>{Sloop});
+		Survey->UseResearch(Domain::ResearchDone{});
+		TestFalse(TEXT("not before"), Survey->Scannable().contains(Sloop.Node.Resource));
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::SomersloopResonance});
+		TestTrue(TEXT("after"), Survey->Scannable().contains(Sloop.Node.Resource));
+	});
 }
 
 #endif

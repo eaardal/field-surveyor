@@ -140,14 +140,15 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 {
 	const FSlateBrush* Icon = FSResourceInfo::Icon(Node.Resource);
 	const bool bWell = Node.Kind == Domain::NodeKind::ResourceWell;
+	const bool bFind = Domain::IsFind(Node.Kind);
 
 	// What it is: kind, purity (a well's satellites carry theirs), claimed or not.
 	TSharedRef<SHorizontalBox> About = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
-			SNew(STextBlock).Text(FSResourceInfo::KindName(Node.Kind)).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Dim)
+			SNew(STextBlock).Text(FSResourceInfo::KindBeside(Node.Kind)).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Dim)
 		];
-	if (!bWell)
+	if (!bWell && !bFind)
 	{
 		About->AddSlot().AutoWidth().Padding(8.f, 0.f, 0.f, 0.f)
 		[
@@ -160,7 +161,7 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 	About->AddSlot().FillWidth(1.f).HAlign(HAlign_Right)
 	[
 		SNew(STextBlock)
-		.Text(Node.Claimed ? LOCTEXT("TipClaimed", "claimed") : LOCTEXT("TipUnclaimed", "unclaimed"))
+		.Text(FSResourceInfo::ClaimName(Node))
 		.Font(FSUiStyle::Font(10))
 		.ColorAndOpacity(FSUiStyle::Dim)
 	];
@@ -195,7 +196,11 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 		];
 	}
 
-	// What each building gets from it.
+	// What each building gets from it; a find has no buildings.
+	if (bFind)
+	{
+		return Framed(Card);
+	}
 	const std::vector<Domain::ExtractionRow> Rows = State->ExtractionFor(Node);
 	if (Rows.empty())
 	{
@@ -273,6 +278,11 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 		}
 	}
 
+	return Framed(Card);
+}
+
+TSharedRef<SWidget> SFSNodeTooltip::Framed(const TSharedRef<SWidget>& Card)
+{
 	return SNew(SBox)
 		.WidthOverride(TooltipWidth)
 		[

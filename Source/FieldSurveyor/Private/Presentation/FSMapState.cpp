@@ -71,6 +71,13 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 		SinceSlowRead = 0.0;
 		Grid = Survey->Grid();
 		Nodes = Survey->Nodes();
+		const std::vector<Domain::Node>& Finds = Survey->Finds();
+		Nodes.insert(Nodes.end(), Finds.begin(), Finds.end());
+		FindResources.clear();
+		for (const Domain::Node& Find : Finds)
+		{
+			FindResources.insert(Find.Resource);
+		}
 		Scannable = Survey->Scannable();
 		Uplink = Survey->Uplink();
 		Stations.Reset();

@@ -6,6 +6,7 @@
 #include "Buildables/FGBuildableSpaceElevator.h"
 #include "Engine/World.h"
 #include "FGResourceNodeGeyser.h"
+#include "FGScannableSubsystem.h"
 #include "Misc/AutomationTest.h"
 #include "Resources/FGResourceDescriptor.h"
 #include "Resources/FGResourceNodeFrackingCore.h"
@@ -235,6 +236,74 @@ void FFSWorldReaderSpec::Define()
 		         FFSWorldReader::IsFluid(Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/CrudeOil/Desc_LiquidOil.Desc_LiquidOil_C"}));
 		TestFalse(TEXT("iron ore is not"),
 		          FFSWorldReader::IsFluid(Domain::ResourceId{"/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"}));
+	});
+
+	It("reads every Power Slug, Somersloop, Mercer Sphere and crash site from the game's planet-wide lists, and which are taken", [this]()
+	{
+		AFGScannableSubsystem* Scannables = World->SpawnActor<AFGScannableSubsystem>();
+		if (!TestNotNull(TEXT("the game's scannable subsystem"), Scannables))
+		{
+			return;
+		}
+		auto Entry = [](const TCHAR* Blueprint, const FVector& At)
+		{
+			FWorldScannableData Data;
+			Data.ActorClass = LoadClass<AActor>(nullptr, Blueprint);
+			Data.ActorGuid = FGuid::NewGuid();
+			Data.ActorLocation = At;
+			Data.Actor = TSoftObjectPtr<AActor>(FSoftObjectPath(FString::Printf(TEXT("/Game/Map.Map:PersistentLevel.%s"),
+			                                                                     *Data.ActorGuid.ToString())));
+			return Data;
+		};
+		const FWorldScannableData Slug = Entry(TEXT("/Game/FactoryGame/Resource/Environment/Crystal/BP_Crystal_mk2.BP_Crystal_mk2_C"),
+		                                       FVector(100.0, 200.0, 0.0));
+		const FWorldScannableData Sloop = Entry(TEXT("/Game/FactoryGame/Prototype/WAT/BP_WAT1.BP_WAT1_C"), FVector(300.0, 0.0, 0.0));
+		const FWorldScannableData Sphere = Entry(TEXT("/Game/FactoryGame/Prototype/WAT/BP_WAT2.BP_WAT2_C"), FVector(0.0, 300.0, 0.0));
+		// Berries, nuts and the like are pickups too, but no finds.
+		const FWorldScannableData Berry = Entry(TEXT("/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C"), FVector::ZeroVector);
+		const FWorldScannableData Pod = Entry(TEXT("/Game/FactoryGame/World/Benefit/DropPod/BP_DropPod.BP_DropPod_C"),
+		                                      FVector(-500.0, -600.0, 0.0));
+		TestNotNull(TEXT("the starter project has the Blueprints"), Slug.ActorClass.Get());
+		Scannables->mAvailableItemPickups = {Slug, Sloop, Sphere, Berry};
+		Scannables->mAvailableDropPods = {Pod};
+		Scannables->mDestroyedPickups.Add(Sloop.ActorGuid);
+		Scannables->mLootedDropPods.Add(Pod.ActorGuid);
+
+		const std::vector<FFSFind> Finds = FFSWorldReader::Finds(World);
+		TestEqual(TEXT("four finds"), static_cast<int32>(Finds.size()), 4);
+		TestTrue(TEXT("in id order"), std::ranges::is_sorted(Finds, {}, [](const FFSFind& Find) { return Find.Node.Id; }));
+		auto Of = [&](const FWorldScannableData& Data) -> const FFSFind*
+		{
+			const auto Found = std::ranges::find(Finds, Data.ActorGuid, &FFSFind::Guid);
+			return Found == Finds.end() ? nullptr : &*Found;
+		};
+		const FFSFind* SlugFind = Of(Slug);
+		if (TestNotNull(TEXT("the slug"), SlugFind))
+		{
+			TestTrue(TEXT("a Power Slug"), SlugFind->Node.Kind == Domain::NodeKind::PowerSlug);
+			TestEqual(TEXT("yellow"), FString(UTF8_TO_TCHAR(SlugFind->Node.Resource.Value().c_str())),
+			          FString(TEXT("/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal_mk2.Desc_Crystal_mk2_C")));
+			TestEqual(TEXT("its id, the actor's path"), FString(UTF8_TO_TCHAR(SlugFind->Node.Id.Value().c_str())), Slug.Actor.ToString());
+			TestTrue(TEXT("where"), SlugFind->Node.Location.X == 100.0 && SlugFind->Node.Location.Y == 200.0);
+			TestFalse(TEXT("still there"), SlugFind->Node.Claimed);
+		}
+		const FFSFind* SloopFind = Of(Sloop);
+		TestTrue(TEXT("a Somersloop, picked up"), SloopFind && SloopFind->Node.Kind == Domain::NodeKind::Somersloop && SloopFind->Node.Claimed);
+		const FFSFind* SphereFind = Of(Sphere);
+		TestTrue(TEXT("a Mercer Sphere"), SphereFind && SphereFind->Node.Kind == Domain::NodeKind::MercerSphere && !SphereFind->Node.Claimed);
+		const FFSFind* PodFind = Of(Pod);
+		if (TestNotNull(TEXT("the crash site"), PodFind))
+		{
+			TestTrue(TEXT("a crash site, looted"), PodFind->Node.Kind == Domain::NodeKind::CrashSite && PodFind->Node.Claimed);
+			TestEqual(TEXT("found for its Hard Drive"), FString(UTF8_TO_TCHAR(PodFind->Node.Resource.Value().c_str())),
+			          FString(TEXT("/Game/FactoryGame/Resource/Environment/CrashSites/Desc_HardDrive.Desc_HardDrive_C")));
+		}
+		TestNull(TEXT("no berry"), Of(Berry));
+
+		// Taken later: read again.
+		Scannables->mDestroyedPickups.Add(Slug.ActorGuid);
+		const std::vector<bool> Taken = FFSWorldReader::Taken(World, Finds);
+		TestTrue(TEXT("the slug picked up since"), Taken[static_cast<size_t>(SlugFind - Finds.data())]);
 	});
 }
 

@@ -67,6 +67,20 @@ namespace
 		Box(Out, Layer, Geometry, At, Size, &Brush, bFilled ? Color : FLinearColor::Transparent);
 	}
 
+	// A find's marker: a square on its corner, the size of a node's across.
+	void Diamond(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& Centre,
+	             float Across, bool bFilled, const FLinearColor& Color)
+	{
+		const float Side = Across / UE_SQRT_2;
+		FSlateBrush Brush;
+		Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
+		Brush.OutlineSettings.Color = FSlateColor(Color);
+		Brush.OutlineSettings.Width = 2.f;
+		Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+		Brush.OutlineSettings.CornerRadii = FVector4(2.f, 2.f, 2.f, 2.f);
+		TurnedBox(Out, Layer, Geometry, Centre, FVector2D(Side, Side), 45.0, &Brush, bFilled ? Color : FLinearColor::Transparent);
+	}
+
 	void Line(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2D& From,
 	          const FVector2D& To, const FLinearColor& Color, float Thickness = 1.f)
 	{
@@ -256,19 +270,29 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		const float Brightness = static_cast<float>(State->Visibility[Index].Brightness);
 		const FVector2D At = State->View.ToLocal(State->MapPointOf(Node.Location), Size) - MarkerBox / 2.0;
 		const bool bRound = Node.Kind != Domain::NodeKind::ResourceWell;
-		// A claimed node is muted, and carries a check.
+		const bool bFind = Domain::IsFind(Node.Kind);
+		// A claimed node (a looted crash site) is muted, and carries a check.
 		const float Opacity = Brightness * (Node.Claimed ? ClaimedOpacity : 1.f);
-		FLinearColor Color = FSResourceInfo::PurityColor(Node.Purity);
+		FLinearColor Color = bFind ? FSUiStyle::Find : FSResourceInfo::PurityColor(Node.Purity);
 		Color.A *= Opacity;
 		FLinearColor Backing = FSUiStyle::Screen;
 		Backing.A *= Brightness;
 
-		// Wells square, the rest round.
-		Shape(Out, Layer, Geometry, At, MarkerBox, true, bRound, Backing);
-		Shape(Out, Layer + 1, Geometry, At, MarkerBox, false, bRound, Color);
+		// Wells square, finds on their corner, the rest round.
+		if (bFind)
+		{
+			const FVector2D Centre = At + MarkerBox / 2.0;
+			Diamond(Out, Layer, Geometry, Centre, Marker + 4.f, true, Backing);
+			Diamond(Out, Layer + 1, Geometry, Centre, Marker + 4.f, false, Color);
+		}
+		else
+		{
+			Shape(Out, Layer, Geometry, At, MarkerBox, true, bRound, Backing);
+			Shape(Out, Layer + 1, Geometry, At, MarkerBox, false, bRound, Color);
+		}
 		if (const FSlateBrush* Icon = FSResourceInfo::Icon(Node.Resource))
 		{
-			const FVector2D IconBox = MarkerBox * 0.7;
+			const FVector2D IconBox = MarkerBox * (bFind ? 0.6 : 0.7);
 			Box(Out, Layer + 2, Geometry, At + (MarkerBox - IconBox) / 2.0, IconBox, Icon, FLinearColor(1.f, 1.f, 1.f, Opacity));
 		}
 		if (Node.Claimed)
@@ -279,7 +303,14 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		if (State->SelectedNode && *State->SelectedNode == Node.Id)
 		{
 			const FVector2D Ring = MarkerBox + FVector2D(8.0, 8.0);
-			Shape(Out, Layer + 3, Geometry, At - FVector2D(4.0, 4.0), Ring, false, bRound, FSUiStyle::Selection);
+			if (bFind)
+			{
+				Diamond(Out, Layer + 3, Geometry, At + MarkerBox / 2.0, Marker + 14.f, false, FSUiStyle::Selection);
+			}
+			else
+			{
+				Shape(Out, Layer + 3, Geometry, At - FVector2D(4.0, 4.0), Ring, false, bRound, FSUiStyle::Selection);
+			}
 		}
 	}
 }

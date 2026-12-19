@@ -23,6 +23,11 @@ namespace FSResourceInfo
 	FText PurityName(FieldSurveyor::Domain::Purity Purity);
 	FLinearColor PurityColor(FieldSurveyor::Domain::Purity Purity);
 	FText KindName(FieldSurveyor::Domain::NodeKind Kind);
+	// What a node is, beside its resource's name: its kind, but nothing for a find that its
+	// resource already names (a Somersloop, a Power Slug).
+	FText KindBeside(FieldSurveyor::Domain::NodeKind Kind);
+	// "claimed" or "unclaimed"; for a find, whether it is picked up, or looted.
+	FText ClaimName(const FieldSurveyor::Domain::Node& Node);
 	FString TileName(FieldSurveyor::Domain::Tile Tile);
 	// A distance on the ground as the screens show it: "85 m", "340 m", "1.2 km".
 	FText DistanceText(double Cm);

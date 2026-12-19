@@ -37,6 +37,8 @@ namespace FSUiStyle
 	inline const FLinearColor Impure = Srgb(0xFF, 0x8A, 0x5C);
 	inline const FLinearColor Normal = Srgb(0xFF, 0xE0, 0x6B);
 	inline const FLinearColor Pure = Srgb(0x6B, 0xFF, 0x9A);
+	// Finds (Power Slugs, Somersloops, Mercer Spheres, crash sites), which have no purity.
+	inline const FLinearColor Find = Srgb(0x7A, 0xD6, 0xFF);
 
 	inline constexpr float Corner = 2.f;
 

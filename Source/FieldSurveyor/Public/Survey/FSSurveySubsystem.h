@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "FGSaveInterface.h"
 #include "Subsystem/ModSubsystem.h"
+#include "Infrastructure/FSWorldReader.h"
 #include "Survey/FSSurveyRecords.h"
 
 #include "Application/StationCommands.h"
@@ -30,6 +31,10 @@
 // It also reads the world for the screens: the nodes (with the server's claimed state, which it
 // replicates as one bit per node, since far nodes do not replicate to clients), the map's grid,
 // the uplink and what the player can sweep for.
+//
+// And the finds (Power Slugs, Somersloops, Mercer Spheres, crash sites) from the game's own
+// planet-wide lists, each taken once picked up or looted: the server replicates that as one bit
+// per find, apart from the nodes', so that a client without the game's lists loses only the finds.
 //
 // And it keeps, with the save, the nodes players have seen: come within Domain::SightRangeCm of,
 // or seen on the game's own map (a Resource Scanner's ping, a Radar Tower's reach). The Survey Map
@@ -59,6 +64,13 @@ public:
 	const std::vector<FieldSurveyor::Domain::Node>& Nodes();
 	// Reads them again: claimed state changes as players build extractors.
 	void RefreshNodes();
+	// Every find, in id order: read from the world on first ask, its taken state kept up every few
+	// seconds (on a client, as the server sends it).
+	const std::vector<FieldSurveyor::Domain::Node>& Finds();
+	// On the server: reads what is taken again, and tells the clients.
+	void RefreshFinds();
+	// Holds the finds to these, in place of the game's lists (a spec's); empty: the game's.
+	void UseFinds(std::optional<std::vector<FFSFind>> Finds);
 
 	// --- The nodes players have seen, on the server
 
@@ -128,6 +140,8 @@ private:
 	void OnRep_Sweeps();
 	UFUNCTION()
 	void OnRep_NodeStates();
+	UFUNCTION()
+	void OnRep_FindStates();
 
 	// After a pin change on the server: the records for the save and the clients.
 	void WritePins();
@@ -142,6 +156,10 @@ private:
 	void PublishNodeStates();
 	// On a client: the server's claimed and seen states over the nodes read here.
 	void ApplyNodeStates();
+	// Reads the finds, if not yet read.
+	void ReadFinds();
+	// On a client: the server's taken states over the finds read here.
+	void ApplyFindStates();
 	// On the server: the saved seen nodes into the lookup and the nodes read.
 	void LoadSeen();
 	bool MarkSeen(size_t Index);
@@ -168,6 +186,12 @@ private:
 	UPROPERTY(Replicated)
 	int32 mNodeCount = 0;
 
+	// One bit per find in id order, set once it is taken, and how many finds the server read.
+	UPROPERTY(ReplicatedUsing = OnRep_FindStates)
+	TArray<uint8> mTakenBits;
+	UPROPERTY(ReplicatedUsing = OnRep_FindStates)
+	int32 mFindCount = 0;
+
 	// The nodes players have seen, by path, for the save.
 	UPROPERTY(SaveGame)
 	TArray<FString> mSeenNodes;
@@ -184,6 +208,11 @@ private:
 	mutable bool bResearchRead = false;
 	std::vector<FieldSurveyor::Domain::Node> NodeCache;
 	bool bNodesRead = false;
+	// The finds' nodes, and how the server tells each is taken, one for one.
+	std::vector<FieldSurveyor::Domain::Node> FindCache;
+	std::vector<FFSFind> FindSources;
+	bool bFindsRead = false;
+	std::optional<std::vector<FFSFind>> FindsOverride;
 	TSet<FString> SeenLookup;
 	// On a client: the nodes already asked to be kept as seen.
 	TSet<FString> AskedToSee;

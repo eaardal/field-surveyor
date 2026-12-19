@@ -104,15 +104,37 @@ void SFSResourceList::Rebuild()
 		];
 		return;
 	}
+	if (!MakeRow.IsBound())
+	{
+		return;
+	}
+	// The resources, then the finds under a heading of their own.
+	TArray<Domain::ResourceId> Finds;
 	for (const Domain::ResourceId& Resource : FSResourceInfo::SortedByName(Listed))
 	{
-		if (MakeRow.IsBound())
+		if (State->IsFind(Resource))
 		{
-			Rows->AddSlot().AutoHeight().Padding(0.f, 1.f)
-			[
-				MakeRow.Execute(Resource)
-			];
+			Finds.Add(Resource);
+			continue;
 		}
+		Rows->AddSlot().AutoHeight().Padding(0.f, 1.f)
+		[
+			MakeRow.Execute(Resource)
+		];
+	}
+	if (Finds.Num() > 0)
+	{
+		Rows->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 3.f)
+		[
+			FSUi::Heading(LOCTEXT("Finds", "FINDS"))
+		];
+	}
+	for (const Domain::ResourceId& Resource : Finds)
+	{
+		Rows->AddSlot().AutoHeight().Padding(0.f, 1.f)
+		[
+			MakeRow.Execute(Resource)
+		];
 	}
 }
 
@@ -198,8 +220,15 @@ TSharedRef<SWidget> SFSMapFilterPanel::MakeRow(const Domain::ResourceId& Resourc
 			return Value > 0 ? FText::AsNumber(Value) : FText::FromString(TEXT("-"));
 		});
 	};
+	// A find has no purity: one count, of all on the map.
+	auto Total = TAttribute<FText>::CreateLambda([Shared, Resource]()
+	{
+		const auto Found = Shared->Counts.find(Resource);
+		const int32 Value = Found == Shared->Counts.end() ? 0 : Found->second.Total();
+		return Value > 0 ? FText::AsNumber(Value) : FText::FromString(TEXT("-"));
+	});
 	const FSlateBrush* Icon = FSResourceInfo::Icon(Resource);
-	return SNew(SHorizontalBox)
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
 			SNew(SCheckBox)
@@ -234,19 +263,32 @@ TSharedRef<SWidget> SFSMapFilterPanel::MakeRow(const Domain::ResourceId& Resourc
 					SNew(STextBlock).Text(FSResourceInfo::Name(Resource)).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
 				]
 			]
-		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-		[
-			CountCell(Count(Domain::Purity::Impure), PurityColumnColor(Shared, Domain::Purity::Impure, FSUiStyle::Impure))
-		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-		[
-			CountCell(Count(Domain::Purity::Normal), PurityColumnColor(Shared, Domain::Purity::Normal, FSUiStyle::Normal))
-		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-		[
-			CountCell(Count(Domain::Purity::Pure), PurityColumnColor(Shared, Domain::Purity::Pure, FSUiStyle::Pure))
 		];
+	if (State->IsFind(Resource))
+	{
+		Row->AddSlot().AutoWidth().VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(CountColumnWidth * 2.f)
+		];
+		Row->AddSlot().AutoWidth().VAlign(VAlign_Center)
+		[
+			CountCell(Total, FSlateColor(FSUiStyle::Find))
+		];
+		return Row;
+	}
+	Row->AddSlot().AutoWidth().VAlign(VAlign_Center)
+	[
+		CountCell(Count(Domain::Purity::Impure), PurityColumnColor(Shared, Domain::Purity::Impure, FSUiStyle::Impure))
+	];
+	Row->AddSlot().AutoWidth().VAlign(VAlign_Center)
+	[
+		CountCell(Count(Domain::Purity::Normal), PurityColumnColor(Shared, Domain::Purity::Normal, FSUiStyle::Normal))
+	];
+	Row->AddSlot().AutoWidth().VAlign(VAlign_Center)
+	[
+		CountCell(Count(Domain::Purity::Pure), PurityColumnColor(Shared, Domain::Purity::Pure, FSUiStyle::Pure))
+	];
+	return Row;
 }
 
 // --- SFSSelectionPanel
@@ -305,6 +347,13 @@ FText SFSSelectionPanel::NodeText() const
 	};
 	FTextBuilder Text;
 	Text.AppendLine(FSResourceInfo::Name(Node->Resource));
+	if (Domain::IsFind(Node->Kind))
+	{
+		const FText Kind = FSResourceInfo::KindBeside(Node->Kind);
+		Text.AppendLine(Kind.IsEmpty() ? FSResourceInfo::ClaimName(*Node)
+		                               : FText::Format(LOCTEXT("FindSummary", "{0}, {1}"), Kind, FSResourceInfo::ClaimName(*Node)));
+		return Text.ToText();
+	}
 	Text.AppendLine(FText::Format(LOCTEXT("NodeSummary", "{0}, {1}, {2}"), FSResourceInfo::KindName(Node->Kind),
 	                              FSResourceInfo::PurityName(Node->Purity), Claimed(Node->Claimed)));
 	if (!Node->Satellites.empty())
