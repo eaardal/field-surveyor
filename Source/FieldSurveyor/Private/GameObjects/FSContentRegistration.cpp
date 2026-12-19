@@ -4,6 +4,8 @@
 #include "FGSchematic.h"
 #include "FGSchematicManager.h"
 #include "FieldSurveyor.h"
+#include "GameObjects/FSResearch.h"
+#include "GameObjects/FSResearchTree.h"
 #include "GameObjects/FSSurveyStation.h"
 #include "GameObjects/FSSurveyStationDescriptor.h"
 #include "GameObjects/FSSurveyStationRecipe.h"
@@ -26,6 +28,9 @@ void FFSContentRegistration::OnPostEngineInit()
 	AFSSurveyTablet::ConfigureDefaults();
 	UFSSurveyTabletDescriptor::ConfigureDefaults();
 	UFSSurveyTabletRecipe::ConfigureDefaults();
+	// The research before its tree, whose nodes name it.
+	UFSResearch::ConfigureDefaults();
+	UFSResearchTree::ConfigureDefaults();
 	if (!GIsEditor)
 	{
 		AddToFieldResearch();

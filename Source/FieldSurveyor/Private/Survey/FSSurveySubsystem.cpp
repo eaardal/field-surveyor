@@ -5,7 +5,9 @@
 
 #include "Survey/FSModConfiguration.h"
 
+#include "FGSchematicManager.h"
 #include "FieldSurveyor.h"
+#include "GameObjects/FSResearch.h"
 #include "Infrastructure/FSText.h"
 #include "Infrastructure/FSWorldReader.h"
 #include "Subsystem/SubsystemActorManager.h"
@@ -28,6 +30,7 @@ namespace
 	constexpr float HousekeepingSeconds = 5.f;
 	// How often it looks for nodes players see: often enough for a player in a vehicle.
 	constexpr float SightSeconds = 1.f;
+	constexpr double ResearchReadSeconds = 0.5;
 
 	TArray<uint8> BitsOf(const std::vector<Domain::Node>& Nodes, bool (*Flag)(const Domain::Node&))
 	{
@@ -285,7 +288,32 @@ Domain::ResourceSet AFSSurveySubsystem::Scannable()
 
 Domain::ResearchDone AFSSurveySubsystem::Research() const
 {
-	return ResearchOverride.value_or(Domain::ResearchDone());
+	if (ResearchOverride)
+	{
+		return *ResearchOverride;
+	}
+	// Asked every frame by the screens: read again twice a second.
+	const UWorld* World = GetWorld();
+	const double Now = World ? World->GetRealTimeSeconds() : 0.0;
+	if (bResearchRead && Now - ResearchReadAt < ResearchReadSeconds)
+	{
+		return ResearchCache;
+	}
+	ResearchCache = Domain::ResearchDone();
+	// The schematic manager replicates what is bought, so a client reads it too.
+	if (AFGSchematicManager* Schematics = World ? AFGSchematicManager::Get(const_cast<UWorld*>(World)) : nullptr)
+	{
+		for (const Domain::Research Each : Domain::AllResearch)
+		{
+			if (Schematics->IsSchematicPurchased(UFSResearch::ClassOf(Each)))
+			{
+				ResearchCache.Add(Each);
+			}
+		}
+	}
+	bResearchRead = true;
+	ResearchReadAt = Now;
+	return ResearchCache;
 }
 
 std::vector<Domain::Sweep> AFSSurveySubsystem::Sweeps() const

@@ -72,7 +72,7 @@ public:
 	bool SeeNodes(const std::vector<FieldSurveyor::Domain::NodeId>& Nodes);
 	bool HasSeen(const FieldSurveyor::Domain::NodeId& Node) const;
 
-	// The Field Survey research done in this save (UFSResearch).
+	// The Field Survey research bought in this save (UFSResearch), as the schematic manager says.
 	FieldSurveyor::Domain::ResearchDone Research() const;
 	// Holds the research done to this, in place of the game's (a spec's); empty: the game's.
 	void UseResearch(std::optional<FieldSurveyor::Domain::ResearchDone> Done) { ResearchOverride = Done; }
@@ -179,6 +179,9 @@ private:
 	FieldSurveyor::Domain::PinBoard PinBoard;
 	std::optional<FieldSurveyor::Domain::ResourceSet> ScannableOverride;
 	std::optional<FieldSurveyor::Domain::ResearchDone> ResearchOverride;
+	mutable FieldSurveyor::Domain::ResearchDone ResearchCache;
+	mutable double ResearchReadAt = 0.0;
+	mutable bool bResearchRead = false;
 	std::vector<FieldSurveyor::Domain::Node> NodeCache;
 	bool bNodesRead = false;
 	TSet<FString> SeenLookup;

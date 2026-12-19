@@ -213,6 +213,34 @@ void FFSSurveyStationSpec::Define()
 		TestEqual(TEXT("what the screen shows"), Station->PowerDrawMW(), 51.f);
 	});
 
+	It("draws 20 MW a charted tile with Efficient Upkeep I, and 15 MW with II", [this]()
+	{
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 3;
+		(void)Station->Chart(*Domain::Tile::At(0, 0), Payer);
+		(void)Station->Chart(*Domain::Tile::At(5, 5), Payer);
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::EfficientUpkeep1});
+		TestEqual(TEXT("Efficient Upkeep I"), Station->GetIdlePowerConsumption(), 41.f);
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::EfficientUpkeep1, Domain::Research::EfficientUpkeep2});
+		TestEqual(TEXT("and II"), Station->GetIdlePowerConsumption(), 31.f);
+		TestEqual(TEXT("sweeping"), Station->GetProducingPowerConsumptionBase(), 131.f);
+	});
+
+	It("starts sweeps whose blips last 2 minutes once Long-Persistence Phosphor is bought", [this]()
+	{
+		ReadyToSweep();
+		FFSSpecPurse Payer;
+		Payer.ShardCount = 2;
+		const Application::SweepOutcome Plain = Station->Sweep({SweptIron}, Payer);
+		TestTrue(TEXT("30 s without"), Plain.Started && Plain.Started->BlipSeconds == Domain::Sweep::DefaultBlipSeconds);
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::LongPersistencePhosphor});
+		Station->mLastSweepStart = -1.0;
+		(void)Station->Sweep({SweptIron}, Payer);
+		const std::vector<Domain::Sweep> Sweeps = Survey->Sweeps();
+		TestTrue(TEXT("2 minutes with, as every player hears of it"),
+		         Sweeps.size() == 2 && Sweeps[1].BlipSeconds == Domain::Sweep::PhosphorBlipSeconds);
+	});
+
 	It("sweeps from the Space Elevator for one Power Shard the payer carries, and draws power while the arm turns", [this]()
 	{
 		ReadyToSweep();
