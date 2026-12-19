@@ -11,7 +11,7 @@ struct FFSPaymentLine
 {
 	FText Item;
 	const FSlateBrush* Icon = nullptr;
-	// What the line takes ("5", "1", "+5 MW"), or nothing for an item that would not be spent.
+	// What the line takes ("5", "1", "+25 MW"), or nothing for an item that would not be spent.
 	TAttribute<FText> Cost;
 	TAttribute<int32> Carried;
 	// Shown in the carried column in place of Carried, when set.

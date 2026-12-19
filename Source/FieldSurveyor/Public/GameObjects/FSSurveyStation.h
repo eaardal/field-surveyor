@@ -20,7 +20,7 @@ class UStaticMeshComponent;
 
 // The Survey Station: a radar cabinet with a dish on top. Its use key opens the Survey Map. It
 // sweeps the planet from the Space Elevator and charts tiles; the player pays for each at the
-// button, from what they carry. It keeps every charted tile up: 1 MW at rest and 5 MW for every
+// button, from what they carry. It keeps every charted tile up: 1 MW at rest and 25 MW for every
 // charted tile, and 100 MW more while a sweep's arm turns (Domain::StationDrawMW). Its control
 // board has a lamp for each of the 6 x 6 tiles, lit while the tile is charted, and its roof a
 // status beacon (Domain::StationStatusLight). With power, work lights under the hood and under the

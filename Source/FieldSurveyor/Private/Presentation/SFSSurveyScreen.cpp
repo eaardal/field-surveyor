@@ -679,7 +679,8 @@ FText SFSSurveyScreen::PowerText() const
 	return Held->IsSweeping()
 		? FText::Format(LOCTEXT("PowerSweeping", "POWER: {0} MW, sweeping"), Draw)
 		: FText::Format(LOCTEXT("PowerResting", "POWER: {0} MW, keeping {1} charted {1}|plural(one=tile,other=tiles) up "
-		                                        "(5 MW each)"), Draw, FText::AsNumber(State->Charted.Count()));
+		                                        "({2} MW each)"), Draw, FText::AsNumber(State->Charted.Count()),
+		                FText::AsNumber(Domain::StationPower::PerChartedTileMW));
 }
 
 FSlateColor SFSSurveyScreen::PowerColor() const

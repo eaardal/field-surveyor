@@ -10,7 +10,7 @@ namespace FieldSurveyor::Domain
     struct StationPower
     {
         static constexpr double RestMW = 1.0;
-        static constexpr double PerChartedTileMW = 5.0;
+        static constexpr double PerChartedTileMW = 25.0;
         static constexpr double SweepMW = 100.0;
     };
 

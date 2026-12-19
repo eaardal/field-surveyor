@@ -197,7 +197,7 @@ void FFSSurveyStationSpec::Define()
 		TestTrue(TEXT("the screen builds"), Screen->GetChildren()->Num() > 0);
 	});
 
-	It("draws 1 MW at rest, 5 MW more for every charted tile, and 100 MW more while it sweeps", [this]()
+	It("draws 1 MW at rest, 25 MW more for every charted tile, and 100 MW more while it sweeps", [this]()
 	{
 		TestEqual(TEXT("at rest, nothing charted"), Station->GetIdlePowerConsumption(), 1.f);
 		TestEqual(TEXT("sweeping, nothing charted"), Station->GetProducingPowerConsumptionBase(), 101.f);
@@ -208,9 +208,9 @@ void FFSSurveyStationSpec::Define()
 		Payer.CouponCount = 3;
 		(void)Station->Chart(*Domain::Tile::At(0, 0), Payer);
 		(void)Station->Chart(*Domain::Tile::At(5, 5), Payer);
-		TestEqual(TEXT("at rest, two tiles kept up"), Station->GetIdlePowerConsumption(), 11.f);
-		TestEqual(TEXT("sweeping, two tiles kept up"), Station->GetProducingPowerConsumptionBase(), 111.f);
-		TestEqual(TEXT("what the screen shows"), Station->PowerDrawMW(), 11.f);
+		TestEqual(TEXT("at rest, two tiles kept up"), Station->GetIdlePowerConsumption(), 51.f);
+		TestEqual(TEXT("sweeping, two tiles kept up"), Station->GetProducingPowerConsumptionBase(), 151.f);
+		TestEqual(TEXT("what the screen shows"), Station->PowerDrawMW(), 51.f);
 	});
 
 	It("sweeps from the Space Elevator for one Power Shard the payer carries, and draws power while the arm turns", [this]()
