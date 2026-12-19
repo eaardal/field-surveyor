@@ -87,6 +87,26 @@ public:
 	// While its arm turns.
 	bool IsSweeping() const;
 
+	// --- Remote Sweep: a Survey Tablet's sweep, which goes through a station
+
+	struct FTabletSweep
+	{
+		FieldSurveyor::Application::RemoteSweepCheck Check;
+		// The station it goes through; none when there is none.
+		AFSSurveyStation* Station = nullptr;
+	};
+	// The station a tablet's sweep would go through, for a player at the point who carries this
+	// many Power Shards, and what it would get (FieldSurveyor::Application::CheckRemoteSweep).
+	static FTabletSweep CheckTabletSweep(const UWorld* World, const FieldSurveyor::Domain::ResourceSet& Chosen,
+	                                     const FieldSurveyor::Domain::ResourceSet& Scannable,
+	                                     FieldSurveyor::Domain::WorldPoint Player, int32 PowerShards, double NowSeconds);
+	// On the server: starts it through that station, paid from the payer, once Remote Sweep is
+	// bought. The holder pays the Power Shard; the station draws the power.
+	static FieldSurveyor::Application::SweepOutcome SweepFromTablet(const UWorld* World,
+	                                                                const FieldSurveyor::Domain::ResourceSet& Chosen,
+	                                                                FieldSurveyor::Domain::WorldPoint Player,
+	                                                                FieldSurveyor::Application::Purse& Payer);
+
 	// --- The lamps, which each machine lights for itself from what replicates (the charted tiles,
 	// the power, the sweep)
 

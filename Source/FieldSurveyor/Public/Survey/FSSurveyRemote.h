@@ -26,6 +26,10 @@ public:
 	void ServerSweep(AFSSurveyStation* Station, const TArray<FString>& Resources);
 	UFUNCTION(Server, Reliable)
 	void ServerChart(AFSSurveyStation* Station, int32 Tile);
+	// A Survey Tablet's sweep (Remote Sweep), through the station AFSSurveyStation::SweepFromTablet
+	// picks for where the player stands.
+	UFUNCTION(Server, Reliable)
+	void ServerTabletSweep(const TArray<FString>& Resources);
 	// Nodes this player's Resource Scanner pinged (node paths): the survey keeps them as seen.
 	UFUNCTION(Server, Reliable)
 	void ServerSeeNodes(const TArray<FString>& Nodes);

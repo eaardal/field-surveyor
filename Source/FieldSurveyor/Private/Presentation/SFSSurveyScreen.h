@@ -66,9 +66,7 @@ private:
 	TSharedRef<SWidget> MakeOffScreen();
 	TSharedRef<SWidget> MakeStatusPanel();
 	TSharedRef<SWidget> MakeLeftCreditPanel();
-	TSharedRef<SWidget> MakeSweepPanel();
 	TSharedRef<SWidget> MakeChartPanel();
-	TSharedRef<SWidget> MakeSweepRow(const FieldSurveyor::Domain::ResourceId& Resource);
 
 	FText UplinkText() const;
 	FSlateColor UplinkColor() const;

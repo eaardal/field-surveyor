@@ -3,10 +3,12 @@
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 
+#include "Application/StationCommands.h"
 #include "Domain/Ids.h"
 #include "Domain/Route.h"
 
 class FFSMapState;
+class SFSPaymentDialog;
 class SVerticalBox;
 
 // A list with a row per resource the player can scan for, rebuilt when that list changes (as
@@ -100,4 +102,34 @@ private:
 	TSharedPtr<SVerticalBox> Rows;
 	FieldSurveyor::Domain::Route Listed;
 	bool bListed = false;
+};
+
+// What to sweep for: a box for each resource and find the player can sweep for, and the button
+// that opens payment, with what a sweep costs or why it is off under it. The Survey Station's
+// screen has it, and the Survey Tablet's with Remote Sweep.
+class SFSSweepPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SFSSweepPanel) {}
+		SLATE_ARGUMENT(TSharedPtr<FFSMapState>, State)
+		SLATE_ATTRIBUTE(bool, CanOpen)
+		SLATE_ATTRIBUTE(FText, Note)
+		SLATE_EVENT(FSimpleDelegate, OnOpen)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+	// What a sweep would get, as the note under the button says it.
+	static FText NoteFor(FieldSurveyor::Application::SweepResult Result);
+	// The payment step for a sweep of the resources: Power Shards from what the player carries, and
+	// the power a station draws while its arm turns (PowerFrom says which).
+	static TSharedRef<SFSPaymentDialog> Payment(const FieldSurveyor::Domain::ResourceSet& Chosen,
+	                                            const TAttribute<int32>& CarriedShards, const FText& PowerFrom,
+	                                            const TAttribute<bool>& CanPay, const TAttribute<FText>& Note,
+	                                            const FSimpleDelegate& OnPay, const FSimpleDelegate& OnCancel);
+
+private:
+	TSharedRef<SWidget> MakeRow(const FieldSurveyor::Domain::ResourceId& Resource);
+
+	TSharedPtr<FFSMapState> State;
 };

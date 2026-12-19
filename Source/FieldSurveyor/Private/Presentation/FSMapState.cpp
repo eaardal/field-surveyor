@@ -97,7 +97,9 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 
 	NowSeconds = Survey->NowSeconds();
 	Charted = Survey->Charted();
-	Sweeps = bShowSweeps ? Survey->Sweeps() : std::vector<Domain::Sweep>{};
+	bRemoteSweep = Survey->Research().Has(Domain::Research::RemoteSweep);
+	bSweepsShown = bShowSweeps || bRemoteSweep;
+	Sweeps = bSweepsShown ? Survey->Sweeps() : std::vector<Domain::Sweep>{};
 
 	Player.reset();
 	const APlayerController* Controller = Cast<APlayerController>(WorldContext);

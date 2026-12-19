@@ -19,4 +19,6 @@ namespace FSStationRequests
 	FIELDSURVEYOR_API void TakeBackCredit(AFSSurveyStation* Station, APlayerController* Player);
 	FIELDSURVEYOR_API void Sweep(AFSSurveyStation* Station, APlayerController* Player, const FieldSurveyor::Domain::ResourceSet& Chosen);
 	FIELDSURVEYOR_API void Chart(AFSSurveyStation* Station, APlayerController* Player, FieldSurveyor::Domain::Tile Tile);
+	// A Survey Tablet's sweep, through the station AFSSurveyStation::SweepFromTablet picks.
+	FIELDSURVEYOR_API void TabletSweep(APlayerController* Player, const FieldSurveyor::Domain::ResourceSet& Chosen);
 }

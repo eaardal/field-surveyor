@@ -42,6 +42,22 @@ void UFSSurveyRemote::ServerSweep_Implementation(AFSSurveyStation* Station, cons
 	(void)Station->Sweep(Chosen, Payer);
 }
 
+void UFSSurveyRemote::ServerTabletSweep_Implementation(const TArray<FString>& Resources)
+{
+	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
+	if (!Player)
+	{
+		return;
+	}
+	Domain::ResourceSet Chosen;
+	for (const FString& Resource : Resources)
+	{
+		Chosen.insert(Domain::ResourceId{FSText::ToStd(Resource)});
+	}
+	FFSInventoryPurse Payer(Player->GetInventory());
+	(void)AFSSurveyStation::SweepFromTablet(GetWorld(), Chosen, {Player->GetActorLocation().X, Player->GetActorLocation().Y}, Payer);
+}
+
 void UFSSurveyRemote::ServerChart_Implementation(AFSSurveyStation* Station, int32 Tile)
 {
 	const std::optional<Domain::Tile> Chosen = Domain::Tile::FromIndex(Tile);

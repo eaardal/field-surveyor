@@ -226,6 +226,48 @@ void FFSSurveyStationSpec::Define()
 		TestEqual(TEXT("sweeping"), Station->GetProducingPowerConsumptionBase(), 131.f);
 	});
 
+	It("sweeps from a Survey Tablet through the nearest station that can, once Remote Sweep is bought", [this]()
+	{
+		ReadyToSweep();
+		Station->SetActorLocation(FVector(10000.0, 0.0, 0.0));
+		// Nearer the player, but without power.
+		AFSSurveyStation* Unpowered = World->SpawnActor<AFSSurveyStation>(AFSSurveyStation::StaticClass(), FTransform(FVector(1000.0, 0.0, 0.0)));
+		Unpowered->mHasPower = false;
+		FFSSpecPurse Payer;
+		Payer.ShardCount = 1;
+		const Domain::WorldPoint Player{0.0, 0.0};
+
+		const Application::SweepOutcome Before = AFSSurveyStation::SweepFromTablet(World, {SweptIron}, Player, Payer);
+		TestTrue(TEXT("not before the research"), Before.Result == Application::SweepResult::NoStation);
+		TestEqual(TEXT("nothing taken"), Payer.ShardCount, 1);
+
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::RemoteSweep});
+		const AFSSurveyStation::FTabletSweep Check = AFSSurveyStation::CheckTabletSweep(World, {SweptIron}, Survey->Scannable(), Player, 1,
+		                                                                                Survey->NowSeconds());
+		TestTrue(TEXT("through the powered station"), Check.Station == Station && Check.Check.Result == Application::SweepResult::Started);
+		const Application::SweepOutcome After = AFSSurveyStation::SweepFromTablet(World, {SweptIron}, Player, Payer);
+		TestTrue(TEXT("started"), After.Result == Application::SweepResult::Started);
+		TestEqual(TEXT("the holder's Power Shard taken"), Payer.ShardCount, 0);
+		TestTrue(TEXT("the station's arm turns"), Station->IsSweeping());
+		TestFalse(TEXT("not the other's"), Unpowered->IsSweeping());
+
+		// Again at once: the only powered station's arm still turns.
+		Payer.ShardCount = 1;
+		TestTrue(TEXT("the arm still turning"), AFSSurveyStation::SweepFromTablet(World, {SweptIron}, Player, Payer).Result
+		                                       == Application::SweepResult::ArmStillTurning);
+		TestEqual(TEXT("nothing taken then"), Payer.ShardCount, 1);
+	});
+
+	It("tells a Survey Tablet's holder there is no station to sweep through", [this]()
+	{
+		Station->Destroy();
+		Survey->UseScannable(Domain::ResourceSet{SweptIron});
+		Survey->UseResearch(Domain::ResearchDone{Domain::Research::RemoteSweep});
+		const AFSSurveyStation::FTabletSweep Check = AFSSurveyStation::CheckTabletSweep(World, {SweptIron}, Survey->Scannable(),
+		                                                                                Domain::WorldPoint{}, 1, 0.0);
+		TestTrue(TEXT("no station"), Check.Check.Result == Application::SweepResult::NoStation && Check.Station == nullptr);
+	});
+
 	It("starts sweeps whose blips last 2 minutes once Long-Persistence Phosphor is bought", [this]()
 	{
 		ReadyToSweep();

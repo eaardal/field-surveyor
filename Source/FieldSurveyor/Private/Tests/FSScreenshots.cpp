@@ -341,9 +341,21 @@ void FFSShotsSpec::Define()
 		FFSMapState Probe(false);
 		Probe.Refresh(Station, 1.f);
 		Furnish(Probe);
-		const TSharedRef<SFSTabletScreen> Screen = SNew(SFSTabletScreen).WorldContext(Station);
+		// With Remote Sweep (Furnish buys all the research), through a powered station by the Space
+		// Elevator, for a holder with one Power Shard.
+		Station->mHasPower = true;
+		World->SpawnActor<AFGBuildableSpaceElevator>(AFGBuildableSpaceElevator::StaticClass(), FTransform(FVector(500.0, 0.0, 0.0)));
+		const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
+		Carried->ShardCount = 1;
+		const TSharedRef<SFSTabletScreen> Screen = SNew(SFSTabletScreen).WorldContext(Station).Purse(Carried);
 		Reveal(*Screen->MapState());
+		Screen->MapState()->SweepChoice = {
+			Domain::ResourceId{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"},
+			Domain::ResourceId{"/Game/FactoryGame/Prototype/WAT/Desc_WAT2.Desc_WAT2_C"}};
 		FSShots::Shoot(*this, Screen, TEXT("tablet"));
+		Screen->OpenSweepPayment();
+		TestTrue(TEXT("the tablet's payment open"), Screen->Payment().IsValid());
+		FSShots::Shoot(*this, Screen, TEXT("tablet-pay-sweep"));
 	});
 
 	It("tablet in the hand", [this]()

@@ -81,4 +81,28 @@ namespace FSStationRequests
 			Remote->ServerChart(Station, Tile.Index());
 		}
 	}
+
+	void TabletSweep(APlayerController* Player, const Domain::ResourceSet& Chosen)
+	{
+		const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+		if (!Pawn)
+		{
+			return;
+		}
+		if (IsServer(Player))
+		{
+			FFSInventoryPurse Payer = FFSInventoryPurse::Of(Player);
+			(void)AFSSurveyStation::SweepFromTablet(Player->GetWorld(), Chosen,
+			                                        {Pawn->GetActorLocation().X, Pawn->GetActorLocation().Y}, Payer);
+		}
+		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Player))
+		{
+			TArray<FString> Resources;
+			for (const Domain::ResourceId& Resource : Chosen)
+			{
+				Resources.Add(FSText::From(Resource.Value()));
+			}
+			Remote->ServerTabletSweep(Resources);
+		}
+	}
 }

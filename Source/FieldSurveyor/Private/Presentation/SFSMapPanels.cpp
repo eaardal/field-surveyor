@@ -1,10 +1,14 @@
 #include "Presentation/SFSMapPanels.h"
 
 #include "Domain/Bearing.h"
+#include "GameObjects/FSItems.h"
+#include "GameObjects/FSSurveyStation.h"
+#include "Infrastructure/FSText.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/FSResourceInfo.h"
 #include "Presentation/FSUiStyle.h"
 #include "Presentation/FSUiWidgets.h"
+#include "Presentation/SFSPaymentDialog.h"
 
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
@@ -18,6 +22,7 @@ using namespace FieldSurveyor;
 namespace
 {
 	constexpr float ListIconSize = 20.f;
+	constexpr float SweepIconSize = 18.f;
 	constexpr float CountColumnWidth = 36.f;
 	// A count in a purity toggled off.
 	constexpr float HiddenPurityOpacity = 0.3f;
@@ -523,6 +528,146 @@ FText SFSRoutePanel::DistanceTo(int32 Index) const
 		From = To;
 	}
 	return FSResourceInfo::DistanceText(Along);
+}
+
+// --- SFSSweepPanel
+
+void SFSSweepPanel::Construct(const FArguments& InArgs)
+{
+	State = InArgs._State;
+	const TSharedPtr<FFSMapState> Shared = State;
+	const FSimpleDelegate OnOpen = InArgs._OnOpen;
+	ChildSlot
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			FSUi::Heading(LOCTEXT("SweepHeading", "SWEEP FOR"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 6.f)
+		[
+			FSUi::SelectAllRow([Shared]() { Shared->SweepChoice = Shared->Scannable; },
+			                   [Shared]() { Shared->SweepChoice.clear(); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SFSResourceList)
+			.State(State)
+			.MakeRow(SFSResourceList::FMakeRow::CreateSP(this, &SFSSweepPanel::MakeRow))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
+		[
+			FSUi::Button(LOCTEXT("Sweep", "Sweep..."),
+			             FOnClicked::CreateLambda([OnOpen]()
+			             {
+				             OnOpen.ExecuteIfBound();
+				             return FReply::Handled();
+			             }),
+			             InArgs._CanOpen)
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
+		[
+			FSUi::Note(InArgs._Note)
+		]
+	];
+}
+
+TSharedRef<SWidget> SFSSweepPanel::MakeRow(const Domain::ResourceId& Resource)
+{
+	TSharedPtr<FFSMapState> Shared = State;
+	const FSlateBrush* Icon = FSResourceInfo::Icon(Resource);
+	return SNew(SCheckBox)
+		.IsChecked_Lambda([Shared, Resource]()
+		{
+			return Shared->SweepChoice.contains(Resource) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+		})
+		.OnCheckStateChanged_Lambda([Shared, Resource](ECheckBoxState Checked)
+		{
+			if (Checked == ECheckBoxState::Checked)
+			{
+				Shared->SweepChoice.insert(Resource);
+			}
+			else
+			{
+				Shared->SweepChoice.erase(Resource);
+			}
+		})
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(SBox)
+				.WidthOverride(SweepIconSize)
+				.HeightOverride(SweepIconSize)
+				[
+					SNew(SImage).Image(Icon ? Icon : FSUiStyle::Fill()).ColorAndOpacity(Icon ? FLinearColor::White : FSUiStyle::Faint)
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(FSResourceInfo::Name(Resource)).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
+			]
+		];
+}
+
+FText SFSSweepPanel::NoteFor(Application::SweepResult Result)
+{
+	switch (Result)
+	{
+	case Application::SweepResult::Started:
+		return FText::Format(LOCTEXT("SweepCost", "{0} Power {0}|plural(one=Shard,other=Shards), +{1} MW for {2} s"),
+		                     FText::AsNumber(Domain::Sweep::PowerShardCost), FText::AsNumber(AFSSurveyStation::SweepPowerMW),
+		                     FText::AsNumber(Domain::Sweep::ArmTurnSeconds));
+	case Application::SweepResult::NothingChosen: return FText();
+	case Application::SweepResult::NotScannable: return LOCTEXT("SweepNotScannable", "Something ticked can't be swept for yet");
+	case Application::SweepResult::NoStation: return LOCTEXT("SweepNoStation", "No Survey Station");
+	case Application::SweepResult::NoUplink: return LOCTEXT("SweepNoUplink", "No uplink");
+	case Application::SweepResult::NoPower: return LOCTEXT("SweepNoPower", "No power");
+	case Application::SweepResult::ArmStillTurning: return LOCTEXT("SweepTurning", "Sweeping...");
+	case Application::SweepResult::NoPowerShard:
+		return FText::Format(LOCTEXT("SweepNoShard", "{0} Power {0}|plural(one=Shard,other=Shards); you carry none"),
+		                     FText::AsNumber(Domain::Sweep::PowerShardCost));
+	}
+	return FText();
+}
+
+TSharedRef<SFSPaymentDialog> SFSSweepPanel::Payment(const Domain::ResourceSet& Chosen, const TAttribute<int32>& CarriedShards,
+                                                    const FText& PowerFrom, const TAttribute<bool>& CanPay,
+                                                    const TAttribute<FText>& Note, const FSimpleDelegate& OnPay,
+                                                    const FSimpleDelegate& OnCancel)
+{
+	UClass* Shard = FSItems::PowerShard();
+	const FSlateBrush* ShardIcon = Shard ? FSResourceInfo::Icon(Domain::ResourceId{FSText::ToStd(Shard->GetPathName())}) : nullptr;
+	TArray<FFSPaymentLine> Lines;
+	Lines.Add(FFSPaymentLine{
+		.Item = LOCTEXT("PayShards", "Power Shards"),
+		.Icon = ShardIcon,
+		.Cost = FText::AsNumber(Domain::Sweep::PowerShardCost),
+		.Carried = CarriedShards,
+		.Paid = TAttribute<bool>::CreateLambda([CarriedShards]() { return CarriedShards.Get(0) >= Domain::Sweep::PowerShardCost; }),
+		.Short = TAttribute<bool>::CreateLambda([CarriedShards]() { return CarriedShards.Get(0) < Domain::Sweep::PowerShardCost; }),
+	});
+	Lines.Add(FFSPaymentLine{
+		.Item = FText::Format(LOCTEXT("PaySweepPower", "Power, for {0} s"), FText::AsNumber(Domain::Sweep::ArmTurnSeconds)),
+		.Cost = FText::Format(LOCTEXT("PaySweepPowerCost", "+{0} MW"), FText::AsNumber(AFSSurveyStation::SweepPowerMW)),
+		.CarriedText = PowerFrom,
+		.Paid = true,
+	});
+	TArray<FString> Names;
+	for (const Domain::ResourceId& Resource : FSResourceInfo::SortedByName(Chosen))
+	{
+		Names.Add(FSResourceInfo::Name(Resource).ToString());
+	}
+	return SNew(SFSPaymentDialog)
+		.Title(LOCTEXT("PaySweepTitle", "PAY TO SWEEP"))
+		.Description(FText::Format(LOCTEXT("PaySweepWhat", "Sweeps the planet for {0}."), FText::FromString(FString::Join(Names, TEXT(", ")))))
+		.CostHeading(LOCTEXT("PaySweepHeading", "ITEM"))
+		.Lines(Lines)
+		.Note(Note)
+		.PayLabel(LOCTEXT("PaySweep", "Pay and sweep"))
+		.CanPay(CanPay)
+		.OnPay(OnPay)
+		.OnCancel(OnCancel);
 }
 
 #undef LOCTEXT_NAMESPACE

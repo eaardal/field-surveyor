@@ -3,6 +3,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "FGCharacterPlayer.h"
 #include "FGDismantleInterface.h"
@@ -418,6 +419,43 @@ Application::SweepOutcome AFSSurveyStation::Sweep(const Domain::ResourceSet& Cho
 		StartDish();
 	}
 	return Outcome;
+}
+
+AFSSurveyStation::FTabletSweep AFSSurveyStation::CheckTabletSweep(const UWorld* World, const Domain::ResourceSet& Chosen,
+                                                                  const Domain::ResourceSet& Scannable, Domain::WorldPoint Player,
+                                                                  int32 PowerShards, double NowSeconds)
+{
+	std::vector<Application::RemoteStation> Stations;
+	TArray<AFSSurveyStation*> Actors;
+	if (World)
+	{
+		for (TActorIterator<AFSSurveyStation> It(const_cast<UWorld*>(World)); It; ++It)
+		{
+			Stations.push_back(Application::RemoteStation{.At = {It->GetActorLocation().X, It->GetActorLocation().Y},
+			                                              .Conditions = It->SweepConditions()});
+			Actors.Add(*It);
+		}
+	}
+	FTabletSweep Through;
+	Through.Check = Application::CheckRemoteSweep(Chosen, Scannable, Stations, Player, PowerShards, NowSeconds);
+	Through.Station = Through.Check.Station ? Actors[static_cast<int32>(*Through.Check.Station)] : nullptr;
+	return Through;
+}
+
+Application::SweepOutcome AFSSurveyStation::SweepFromTablet(const UWorld* World, const Domain::ResourceSet& Chosen,
+                                                            Domain::WorldPoint Player, Application::Purse& Payer)
+{
+	AFSSurveySubsystem* Survey = World ? AFSSurveySubsystem::Get(World) : nullptr;
+	if (!Survey || !Survey->Research().Has(Domain::Research::RemoteSweep))
+	{
+		return {Application::SweepResult::NoStation};
+	}
+	const FTabletSweep Through = CheckTabletSweep(World, Chosen, Survey->Scannable(), Player, Payer.PowerShards(), Survey->NowSeconds());
+	if (!Through.Station || Through.Check.Result != Application::SweepResult::Started)
+	{
+		return {Through.Check.Result};
+	}
+	return Through.Station->Sweep(Chosen, Payer);
 }
 
 Application::ChartResult AFSSurveyStation::Chart(Domain::Tile Tile, Application::Purse& Payer)

@@ -24,14 +24,17 @@
 class FFSMapState
 {
 public:
-	// Station screens show the sweeps' arms and blips; the Survey Tablet shows only charted tiles.
+	// Station screens show the sweeps' arms and blips; the Survey Tablet only once Remote Sweep is
+	// bought, and before that only charted tiles.
 	explicit FFSMapState(bool bInShowSweeps) : bShowSweeps(bInShowSweeps) {}
 
 	// Reads the survey again: every call for what moves (time, charted tiles, sweeps, what is
 	// shown), every half second for the rest (nodes, scannable resources, uplink, stations).
 	void Refresh(const UObject* WorldContext, float DeltaSeconds);
 
-	bool ShowsSweeps() const { return bShowSweeps; }
+	bool ShowsSweeps() const { return bSweepsShown; }
+	// Whether Remote Sweep is bought, as the last read found.
+	bool HasRemoteSweep() const { return bRemoteSweep; }
 	bool HasSurvey() const { return Grid.has_value(); }
 
 	// Sets the view on the player, at the zoom: where they are not known, the view stays. Heading
@@ -107,6 +110,8 @@ private:
 	bool IsFluid(const FieldSurveyor::Domain::ResourceId& Resource) const;
 	mutable std::map<FieldSurveyor::Domain::ResourceId, bool> FluidResources;
 	bool bShowSweeps = true;
+	bool bRemoteSweep = false;
+	bool bSweepsShown = true;
 	double SinceSlowRead = 0.0;
 	bool bRead = false;
 };
