@@ -19,8 +19,8 @@ class UStaticMeshComponent;
 // the Survey Map round the player,
 // live (FFSTabletLiveScreen), and it sways with the player's walk (FFSHandSway), in step with the
 // footfalls the game plays. Primary fire opens the same map fullscreen (UFSSurveyTabletWidget):
-// charted tiles, their nodes, the pins and the player. It cannot sweep, chart or pin; blips from a
-// running sweep do not show.
+// charted tiles, their nodes and the player. It cannot sweep or chart; blips from a running sweep
+// do not show.
 //
 // It keeps a route, which its item saves (its item state, as the game's Resource Scanner keeps
 // what it scans for): waypoints at nodes or any spot, set on the opened map and followed in order.

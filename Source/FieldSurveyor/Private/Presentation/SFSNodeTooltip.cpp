@@ -194,16 +194,6 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 			SNew(STextBlock).Text(SatelliteText(Node)).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
 		];
 	}
-	if (const std::optional<Domain::PinTarget> Pinned = State->Pins.TargetOf(Node.Id))
-	{
-		Card->AddSlot().AutoHeight().Padding(0.f, 2.f, 0.f, 0.f)
-		[
-			SNew(STextBlock)
-			.Text(FText::Format(LOCTEXT("TipPinned", "Pinned to {0}"), FText::FromString(State->FlowsheetName(Pinned->Flowsheet))))
-			.Font(FSUiStyle::Font(10))
-			.ColorAndOpacity(FSUiStyle::Selection)
-		];
-	}
 
 	// What each building gets from it.
 	const std::vector<Domain::ExtractionRow> Rows = State->ExtractionFor(Node);

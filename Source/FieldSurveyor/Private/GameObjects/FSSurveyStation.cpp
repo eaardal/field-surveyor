@@ -14,7 +14,6 @@
 #include "GameObjects/FSItems.h"
 #include "Hologram/FGBuildableHologram.h"
 #include "Infrastructure/FSDismantling.h"
-#include "Infrastructure/FSFieldArchitectLink.h"
 #include "Net/UnrealNetwork.h"
 #include "Presentation/FSSurveyStationWidget.h"
 #include "Survey/FSSurveySubsystem.h"
@@ -556,54 +555,11 @@ TArray<FItemAmount> AFSSurveyStation::HeldCredit() const
 	return Held;
 }
 
-FString AFSSurveyStation::PrintFlowsheet() const
-{
-	return FFSFieldArchitectLink::FlowsheetOf(mPrint).Get(FString());
-}
-
 void AFSSurveyStation::SetPrint(const FInventoryItem& Print)
 {
 	FlushNetDormancy();
 	mPrint = Print;
 	Changed();
-}
-
-bool AFSSurveyStation::InsertPrintFrom(TConstArrayView<UFGInventoryComponent*> Inventories, const FString& Flowsheet)
-{
-	if (Inventories.IsEmpty() || !Inventories[0] || !HasAuthority())
-	{
-		return false;
-	}
-	auto IsWanted = [&Flowsheet](const FInventoryStack& Stack)
-	{
-		const TOptional<FString> Shows = Stack.HasItems() ? FFSFieldArchitectLink::FlowsheetOf(Stack.Item) : TOptional<FString>();
-		return Shows.IsSet() && (Flowsheet.IsEmpty() || *Shows == Flowsheet);
-	};
-	for (UFGInventoryComponent* Inventory : Inventories)
-	{
-		for (int32 Index = 0; Inventory && Index < Inventory->GetSizeLinear(); ++Index)
-		{
-			FInventoryStack Stack;
-			if (!Inventory->GetStackFromIndex(Index, Stack) || !IsWanted(Stack))
-			{
-				continue;
-			}
-			if (HasPrint() && !TakePrintBackTo(Inventories[0]))
-			{
-				return false;
-			}
-			// The old print may have gone back into this very slot: look again.
-			if (!Inventory->GetStackFromIndex(Index, Stack) || !IsWanted(Stack))
-			{
-				return false;
-			}
-			const FInventoryItem Print = Stack.Item;
-			Inventory->RemoveFromIndex(Index, 1);
-			SetPrint(Print);
-			return true;
-		}
-	}
-	return false;
 }
 
 bool AFSSurveyStation::TakePrintBackTo(UFGInventoryComponent* Inventory)

@@ -276,21 +276,6 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 			const float Badge = Marker * CheckBadgeShare;
 			CheckBadge(Out, Layer + 3, Geometry, At + MarkerBox - FVector2D(Badge * 0.8, Badge * 0.8), Badge, Brightness);
 		}
-		// Nodes of the resources the print's Flowsheet takes stand out with an amber ring.
-		if (State->IsWantedByPrint(Node))
-		{
-			const FVector2D Wanted = MarkerBox + FVector2D(6.0, 6.0);
-			Shape(Out, Layer + 1, Geometry, At - FVector2D(3.0, 3.0), Wanted, false, bRound,
-			    FSUiStyle::Warning * FLinearColor(1.f, 1.f, 1.f, Brightness));
-		}
-		// A pinned node carries a dot and its Flowsheet's name.
-		if (const std::optional<Domain::PinTarget> Pinned = State->Pins.TargetOf(Node.Id))
-		{
-			const FVector2D Pin(Marker * 0.4f, Marker * 0.4f);
-			const FLinearColor PinColor = FSUiStyle::Selection * FLinearColor(1.f, 1.f, 1.f, Brightness);
-			Shape(Out, Layer + 3, Geometry, At + FVector2D(Marker - Pin.X * 0.6, -Pin.Y * 0.4), Pin, true, true, PinColor);
-			Label(Out, Layer + 3, Geometry, At + FVector2D(Marker + 4.0, -2.0), State->FlowsheetName(Pinned->Flowsheet), PinColor);
-		}
 		if (State->SelectedNode && *State->SelectedNode == Node.Id)
 		{
 			const FVector2D Ring = MarkerBox + FVector2D(8.0, 8.0);

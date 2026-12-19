@@ -4,7 +4,6 @@
 #include "Domain/TilePrice.h"
 
 #include "Survey/FSModConfiguration.h"
-#include "Infrastructure/FSFieldArchitectLink.h"
 
 #include "FieldSurveyor.h"
 #include "Infrastructure/FSText.h"
@@ -386,91 +385,6 @@ bool AFSSurveySubsystem::Unpin(const Domain::NodeId& Node)
 	return bUnpinned;
 }
 
-Application::PinToSourceResult AFSSurveySubsystem::PinToSource(const Domain::NodeId& Node, const Domain::FlowsheetId& Flowsheet,
-                                                               const Domain::SourceNodeId& Source)
-{
-	const FFSFieldArchitectLink::FDescribed Described = FFSFieldArchitectLink::Describe(GetWorld(), Flowsheet);
-	const Domain::Node* Found = nullptr;
-	for (const Domain::Node& Candidate : Nodes())
-	{
-		if (Candidate.Id == Node)
-		{
-			Found = &Candidate;
-			break;
-		}
-	}
-	if (!Found || !Described.Description)
-	{
-		return Application::PinToSourceResult::NoSuchSource;
-	}
-	const Application::PinToSourceResult Result = Application::PinToSource(PinBoard, *Found, *Described.Description, Source);
-	if (Result == Application::PinToSourceResult::Pinned || Result == Application::PinToSourceResult::Moved)
-	{
-		WritePins();
-	}
-	return Result;
-}
-
-bool AFSSurveySubsystem::ReconcileWithFieldArchitect()
-{
-	if (!FFSFieldArchitectLink::FindSubsystem(GetWorld()))
-	{
-		return false;
-	}
-	std::set<Domain::FlowsheetId> Flowsheets;
-	for (const Domain::Pin& Pin : PinBoard.All())
-	{
-		Flowsheets.insert(Pin.Target.Flowsheet);
-	}
-	bool bDropped = false;
-	for (const Domain::FlowsheetId& Flowsheet : Flowsheets)
-	{
-		const FFSFieldArchitectLink::FDescribed Described = FFSFieldArchitectLink::Describe(GetWorld(), Flowsheet);
-		if (Application::ReconcilePins(PinBoard, Flowsheet, Described.Status,
-		                               Described.Description ? &*Described.Description : nullptr))
-		{
-			UE_LOG(LogFieldSurveyor, Log, TEXT("Field Surveyor: dropped pins of Flowsheet %s, gone from Field Architect"),
-			       *FSText::From(Flowsheet.Value()));
-			bDropped = true;
-		}
-	}
-	if (bDropped)
-	{
-		WritePins();
-	}
-	return bDropped;
-}
-
-FString AFSSurveySubsystem::PinsForFlowsheet(const FString& Request)
-{
-	const std::optional<Domain::FlowsheetId> Flowsheet = FFSFieldArchitectLink::ParseFlowsheetRequest(Request);
-	if (!Flowsheet)
-	{
-		return FFSFieldArchitectLink::ErrorResponse(TEXT("expected {\"version\":1,\"flowsheet\":\"<id>\"}"));
-	}
-	return FFSFieldArchitectLink::PinsResponse(*Flowsheet, PinBoard, Nodes(), mPinRevision);
-}
-
-int32 AFSSurveySubsystem::DropFlowsheet(const Domain::FlowsheetId& Flowsheet)
-{
-	const int32 Dropped = PinBoard.DropFlowsheet(Flowsheet);
-	if (Dropped > 0)
-	{
-		WritePins();
-	}
-	return Dropped;
-}
-
-int32 AFSSurveySubsystem::KeepSourceNodes(const Domain::FlowsheetId& Flowsheet, const std::set<Domain::SourceNodeId>& Existing)
-{
-	const int32 Dropped = PinBoard.KeepSourceNodes(Flowsheet, Existing);
-	if (Dropped > 0)
-	{
-		WritePins();
-	}
-	return Dropped;
-}
-
 void AFSSurveySubsystem::WritePins()
 {
 	mPins.Reset();
@@ -532,7 +446,6 @@ void AFSSurveySubsystem::Tick5s()
 {
 	// Settings changed in the Mods menu take effect within a few seconds.
 	ReadSettings();
-	(void)ReconcileWithFieldArchitect();
 	const double Now = NowSeconds();
 	const int32 Removed = mSweeps.RemoveAll([Now](const FFSSweepRecord& Record)
 	{

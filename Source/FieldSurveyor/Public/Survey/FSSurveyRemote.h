@@ -18,11 +18,6 @@ public:
 	// The local player's; null until the game has made it.
 	static UFSSurveyRemote* OfLocalPlayer(const UObject* WorldContext);
 
-	UFUNCTION(Server, Reliable)
-	void ServerPin(const FString& Node, const FString& Flowsheet, const FString& SourceNode);
-	UFUNCTION(Server, Reliable)
-	void ServerUnpin(const FString& Node);
-
 	// Credit a station still holds from builds before payment at the button, back to the player.
 	UFUNCTION(Server, Reliable)
 	void ServerTakeBackCredit(AFSSurveyStation* Station);
@@ -31,11 +26,6 @@ public:
 	void ServerSweep(AFSSurveyStation* Station, const TArray<FString>& Resources);
 	UFUNCTION(Server, Reliable)
 	void ServerChart(AFSSurveyStation* Station, int32 Tile);
-	// The station's Print tray: a print of the Flowsheet the player carries in, or the print back.
-	UFUNCTION(Server, Reliable)
-	void ServerInsertPrint(AFSSurveyStation* Station, const FString& Flowsheet);
-	UFUNCTION(Server, Reliable)
-	void ServerTakeBackPrint(AFSSurveyStation* Station);
 	// Nodes this player's Resource Scanner pinged (node paths): the survey keeps them as seen.
 	UFUNCTION(Server, Reliable)
 	void ServerSeeNodes(const TArray<FString>& Nodes);

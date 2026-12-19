@@ -3,7 +3,6 @@
 #include "FGCharacterPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
-#include "Infrastructure/FSCarriedPrints.h"
 #include "Infrastructure/FSInventoryPurse.h"
 #include "Infrastructure/FSText.h"
 #include "Survey/FSSurveyRemote.h"
@@ -80,69 +79,6 @@ namespace FSStationRequests
 		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
 		{
 			Remote->ServerChart(Station, Tile.Index());
-		}
-	}
-
-	void InsertPrint(AFSSurveyStation* Station, APlayerController* Player, const FString& Flowsheet)
-	{
-		if (!Station)
-		{
-			return;
-		}
-		if (IsServer(Station))
-		{
-			const AFGCharacterPlayer* Character = Player ? Cast<AFGCharacterPlayer>(Player->GetPawn()) : nullptr;
-			(void)Station->InsertPrintFrom(FSCarriedPrints::InventoriesOf(Character), Flowsheet);
-		}
-		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
-		{
-			Remote->ServerInsertPrint(Station, Flowsheet);
-		}
-	}
-
-	void TakeBackPrint(AFSSurveyStation* Station, APlayerController* Player)
-	{
-		if (!Station)
-		{
-			return;
-		}
-		if (IsServer(Station))
-		{
-			(void)Station->TakePrintBackTo(InventoryOf(Player));
-		}
-		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(Station))
-		{
-			Remote->ServerTakeBackPrint(Station);
-		}
-	}
-
-	void Pin(const UObject* WorldContext, const Domain::NodeId& Node, const Domain::PinTarget& Target)
-	{
-		if (IsServer(WorldContext))
-		{
-			if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(WorldContext))
-			{
-				(void)Survey->PinToSource(Node, Target.Flowsheet, Target.Source);
-			}
-		}
-		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(WorldContext))
-		{
-			Remote->ServerPin(FSText::From(Node.Value()), FSText::From(Target.Flowsheet.Value()), FSText::From(Target.Source.Value()));
-		}
-	}
-
-	void Unpin(const UObject* WorldContext, const Domain::NodeId& Node)
-	{
-		if (IsServer(WorldContext))
-		{
-			if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(WorldContext))
-			{
-				(void)Survey->Unpin(Node);
-			}
-		}
-		else if (UFSSurveyRemote* Remote = UFSSurveyRemote::OfLocalPlayer(WorldContext))
-		{
-			Remote->ServerUnpin(FSText::From(Node.Value()));
 		}
 	}
 }

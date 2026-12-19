@@ -3,7 +3,6 @@
 #include "FGCharacterPlayer.h"
 #include "FGPlayerController.h"
 #include "GameObjects/FSSurveyStation.h"
-#include "Infrastructure/FSCarriedPrints.h"
 #include "Infrastructure/FSInventoryPurse.h"
 #include "Infrastructure/FSText.h"
 #include "Net/UnrealNetwork.h"
@@ -16,23 +15,6 @@ UFSSurveyRemote* UFSSurveyRemote::OfLocalPlayer(const UObject* WorldContext)
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	AFGPlayerController* Controller = World ? Cast<AFGPlayerController>(World->GetFirstPlayerController()) : nullptr;
 	return Controller ? Controller->GetRemoteCallObjectOfClass<UFSSurveyRemote>() : nullptr;
-}
-
-void UFSSurveyRemote::ServerPin_Implementation(const FString& Node, const FString& Flowsheet, const FString& SourceNode)
-{
-	if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this))
-	{
-		(void)Survey->PinToSource(Domain::NodeId{FSText::ToStd(Node)}, Domain::FlowsheetId{FSText::ToStd(Flowsheet)},
-		                          Domain::SourceNodeId{FSText::ToStd(SourceNode)});
-	}
-}
-
-void UFSSurveyRemote::ServerUnpin_Implementation(const FString& Node)
-{
-	if (AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this))
-	{
-		(void)Survey->Unpin(Domain::NodeId{FSText::ToStd(Node)});
-	}
 }
 
 void UFSSurveyRemote::ServerTakeBackCredit_Implementation(AFSSurveyStation* Station)
@@ -68,24 +50,6 @@ void UFSSurveyRemote::ServerChart_Implementation(AFSSurveyStation* Station, int3
 	{
 		FFSInventoryPurse Payer(Player ? Player->GetInventory() : nullptr);
 		(void)Station->Chart(*Chosen, Payer);
-	}
-}
-
-void UFSSurveyRemote::ServerInsertPrint_Implementation(AFSSurveyStation* Station, const FString& Flowsheet)
-{
-	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
-	if (Station && Player)
-	{
-		(void)Station->InsertPrintFrom(FSCarriedPrints::InventoriesOf(Player), Flowsheet);
-	}
-}
-
-void UFSSurveyRemote::ServerTakeBackPrint_Implementation(AFSSurveyStation* Station)
-{
-	AFGCharacterPlayer* Player = GetOwnerPlayerCharacter();
-	if (Station && Player)
-	{
-		(void)Station->TakePrintBackTo(Player->GetInventory());
 	}
 }
 

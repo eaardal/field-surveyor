@@ -145,12 +145,6 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 				             [Shared](bool bOn) { Shared->Filter.ShowClaimed = bOn; })
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 0.f)
-		[
-			FSUi::Toggle(LOCTEXT("PinnedOnly", "Pinned only"),
-			             [Shared]() { return Shared->Filter.PinnedOnly; },
-			             [Shared](bool bOn) { Shared->Filter.PinnedOnly = bOn; })
-		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 4.f)
 		[
 			SNew(SHorizontalBox)
@@ -327,19 +321,6 @@ FText SFSSelectionPanel::NodeText() const
 		{
 			Text.AppendLine(FText::Format(LOCTEXT("Satellite", "  {0}, {1}"), FSResourceInfo::PurityName(Satellite.Purity),
 			                              Claimed(Satellite.Claimed)));
-		}
-	}
-	if (const std::optional<Domain::PinTarget> Pinned = State->Pins.TargetOf(Node->Id))
-	{
-		const Domain::FlowsheetDescription* Flowsheet = State->Described(Pinned->Flowsheet);
-		const Domain::SourceNode* Source = Flowsheet ? Flowsheet->FindSource(Pinned->Source) : nullptr;
-		Text.AppendLine(FText::Format(LOCTEXT("PinnedTo", "Pinned to {0}{1}."), FText::FromString(State->FlowsheetName(Pinned->Flowsheet)),
-		                              Source ? FText::Format(LOCTEXT("PinnedSource", ", its {0} Source node"), FSResourceInfo::Name(Source->Resource))
-		                                     : FText()));
-		if (Source && Domain::PurityDiffers(*Node, *Source))
-		{
-			Text.AppendLine(FText::Format(LOCTEXT("PurityMismatch", "The plan counts on {0}; this node is {1}."),
-			                              FSResourceInfo::PurityName(Source->PlannedPurity), FSResourceInfo::PurityName(Node->Purity)));
 		}
 	}
 	return Text.ToText();

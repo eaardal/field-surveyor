@@ -28,7 +28,8 @@ class UStaticMeshComponent;
 //
 // Builds before payment at the button kept a player's credit in the station: what one still
 // holds (counts, saved and replicated with the building) is taken back from its screen, or
-// handed back when it is dismantled.
+// handed back when it is dismantled. Builds with the Field Architect link kept a Flowsheet Print in
+// a Print tray: one still there is handed back, whole, when the station is dismantled.
 UCLASS()
 class FIELDSURVEYOR_API AFSSurveyStation : public AFGBuildableFactory
 {
@@ -63,15 +64,9 @@ public:
 	// The credit, as the game's items: handed back when the station is dismantled.
 	TArray<FItemAmount> HeldCredit() const;
 
-	// --- The Print tray: one Field Architect Flowsheet Print, kept whole until taken back
+	// --- The Print tray of builds with the Field Architect link: a print left there, kept whole
 
 	bool HasPrint() const { return mPrint.IsValid(); }
-	// The Flowsheet the print in the tray shows; empty without one.
-	FString PrintFlowsheet() const;
-	// On the server: moves a print of the Flowsheet (any print, for an empty id) from the first of
-	// the inventories that holds one into the tray, after giving back the one there to the first
-	// inventory. False when there is none, or no room for the old one.
-	bool InsertPrintFrom(TConstArrayView<UFGInventoryComponent*> Inventories, const FString& Flowsheet);
 	// On the server: gives the print back, when the inventory has room.
 	bool TakePrintBackTo(UFGInventoryComponent* Inventory);
 	// On the server, as the station is dismantled: gives the print, whole, to the inventory, or

@@ -12,15 +12,13 @@ class APlayerController;
 class FFSMapState;
 class SBox;
 class SFSPaymentDialog;
-class SFSPrintChooser;
 class SFSSurveyMap;
 
 // The Survey Station's screen, behind the CRT tube (SFSCrtOverlay): the map's filters and counts
 // on the left, the Survey Map in the middle, and on the right the station: uplink and power, what
-// is selected, the sweep, and charting the selected tile, then the Flowsheet when Field Architect is
-// installed. Sweep and Chart open a payment dialog (SFSPaymentDialog) over the screen; the player
-// pays from what they carry. Insert print opens the chooser of the prints they carry
-// (SFSPrintChooser). Without power the screen is off: it says so, and shows nothing else.
+// is selected, the sweep, and charting the selected tile. Sweep and Chart open a payment dialog
+// (SFSPaymentDialog) over the screen; the player pays from what they carry. Without power the
+// screen is off: it says so, and shows nothing else.
 class SFSSurveyScreen : public SCompoundWidget
 {
 public:
@@ -53,10 +51,6 @@ public:
 	void ClosePayment();
 	TSharedPtr<SFSPaymentDialog> Payment() const { return PaymentDialog; }
 
-	// Insert print: the chooser of the Flowsheet Prints the player carries.
-	void OpenPrintChooser();
-	TSharedPtr<SFSPrintChooser> PrintChooser() const { return PrintChooserDialog; }
-
 	int32 CarriedCoupons() const;
 	// What charting the next tile costs, and the most a tile costs.
 	int32 TilePrice() const;
@@ -79,7 +73,6 @@ private:
 	FText PowerText() const;
 	FSlateColor PowerColor() const;
 	void ShowPayment(const TSharedRef<SFSPaymentDialog>& Dialog);
-	void ShowDialog(const TSharedRef<SWidget>& Dialog);
 
 	TAttribute<AFSSurveyStation*> Station;
 	TWeakObjectPtr<APlayerController> Player;
@@ -90,5 +83,4 @@ private:
 	TSharedPtr<SFSSurveyMap> MapWidget;
 	TSharedPtr<SBox> PaymentHost;
 	TSharedPtr<SFSPaymentDialog> PaymentDialog;
-	TSharedPtr<SFSPrintChooser> PrintChooserDialog;
 };

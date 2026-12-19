@@ -8,14 +8,11 @@
 #include "GameObjects/FSSurveyStation.h"
 #include "Tests/FSSpecPurse.h"
 #include "Misc/AutomationTest.h"
-#include "Presentation/SFSFlowsheetPanel.h"
 #include "Presentation/SFSPaymentDialog.h"
-#include "Presentation/SFSPrintChooser.h"
 #include "Presentation/FSMapState.h"
 #include "Presentation/FSRevealedMapImage.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Presentation/SFSSurveyScreen.h"
-#include "Resources/FGItemDescriptor.h"
 #include "Resources/FGResourceNode.h"
 #include "Survey/FSSurveySubsystem.h"
 
@@ -229,68 +226,7 @@ void FFSSurveyMapSpec::Define()
 			TestNotNull(TEXT("kept: the game's is not read over it"), State->RevealedFog(*Domain::Tile::At(0, 0)));
 		});
 
-		It("opens a chooser of the Flowsheet Prints the player carries on Insert print", [this]()
-		{
-			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
-			const TSharedPtr<FFSMapState> State = Screen->MapState();
-			TArray<FFSCarriedPrint> Carried;
-			FSCarriedPrints::Count(Carried, TEXT("6c2e8f2b-4f1f-9ca1-321c-16952cbf63fc"), false);
-			FSCarriedPrints::Count(Carried, TEXT("49ded0b5-4eed-7724-ccb7-96bfcedb64b0"), true);
-			FSCarriedPrints::Count(Carried, TEXT("6c2e8f2b-4f1f-9ca1-321c-16952cbf63fc"), false);
-			if (!TestEqual(TEXT("two Flowsheets"), Carried.Num(), 2))
-			{
-				return;
-			}
-			TestEqual(TEXT("two prints of the first"), Carried[0].Count, 2);
-			TestTrue(TEXT("the second in hand"), Carried[1].bInHand && !Carried[0].bInHand);
-			State->UseCarriedPrints(Carried);
-			Screen->Map()->Refresh(5.f);
-			TestEqual(TEXT("kept: the player's are not read over them"), State->CarriedPrints.Num(), 2);
-			TestEqual(TEXT("named by the start of the id without Field Architect's names"),
-			          State->FlowsheetName(Domain::FlowsheetId{"6c2e8f2b-4f1f-9ca1-321c-16952cbf63fc"}), FString(TEXT("Flowsheet 6c2e8f2b")));
-
-			Screen->OpenPrintChooser();
-			if (!TestTrue(TEXT("chooser open"), Screen->PrintChooser().IsValid()))
-			{
-				return;
-			}
-			TestEqual(TEXT("one row a Flowsheet"), Screen->PrintChooser()->RowCount(), 2);
-			Screen->PrintChooser()->Choose(1);
-			TestFalse(TEXT("closed once chosen"), Screen->PrintChooser().IsValid());
-			Screen->OpenPrintChooser();
-			Screen->PrintChooser()->Cancel();
-			TestFalse(TEXT("closed on cancel"), Screen->PrintChooser().IsValid());
-		});
-
-		It("says why it cannot name the print in the tray", [this]()
-		{
-			const TSharedPtr<FFSMapState> State = MakeShared<FFSMapState>(true);
-			const TSharedRef<SFSFlowsheetPanel> Panel = SNew(SFSFlowsheetPanel).State(State).Station(Station);
-			TestFalse(TEXT("empty tray: no problem"), Panel->IsTrayProblem());
-			TestTrue(TEXT("empty tray"), Panel->TrayText().ToString().Contains(TEXT("empty")));
-			// An item of some class: the starter project's FInventoryItem constructor is a stub.
-			FInventoryItem Print;
-			if (FObjectPropertyBase* ItemClass = FindFProperty<FObjectPropertyBase>(FInventoryItem::StaticStruct(), TEXT("ItemClass")))
-			{
-				ItemClass->SetObjectPropertyValue_InContainer(&Print, UFGItemDescriptor::StaticClass());
-			}
-			Station->SetPrint(Print);
-			State->PrintFlowsheet = TEXT("6c2e8f2b-4f1f-9ca1-321c-16952cbf63fc");
-			TestTrue(TEXT("a print it cannot name"), Panel->IsTrayProblem());
-			TestTrue(TEXT("Field Architect cannot describe"), Panel->TrayText().ToString().Contains(TEXT("can't share")));
-			Station->SetPrint(FInventoryItem());
-		});
-
-		It("hides the Flowsheet section without Field Architect", [this]()
-		{
-			// The starter project has no Field Architect.
-			const TSharedPtr<FFSMapState> State = MakeShared<FFSMapState>(true);
-			const TSharedRef<SFSFlowsheetPanel> Panel = SNew(SFSFlowsheetPanel).State(State).Station(Station);
-			TestFalse(TEXT("no Field Architect"), State->HasFieldArchitect());
-			TestTrue(TEXT("hidden"), Panel->SectionVisibility() == EVisibility::Collapsed);
-		});
-
-		It("is off without power, saying so, and closes its dialogs when the power goes", [this]()
+		It("is off without power, saying so, and closes its dialog when the power goes", [this]()
 		{
 			const TSharedRef<FFSSpecPurse> Carried = MakeShared<FFSSpecPurse>();
 			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station).Purse(Carried);

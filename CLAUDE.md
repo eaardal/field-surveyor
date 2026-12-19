@@ -3,7 +3,9 @@
 Field Surveyor (mod reference `FieldSurveyor`) adds a Survey Station: a radar cabinet that uses the
 Space Elevator to sweep the whole planet for resource nodes. The world map is split into a 6x6 grid
 of tiles that players chart for FICSIT Coupons. A Survey Tablet shows the charted map in the hand.
-With Field Architect installed, players pin real nodes to a Flowsheet's Source nodes.
+The link with Field Architect (pinning real nodes to a Flowsheet's Source nodes) is gone from the
+game and the UI. Its model stays in the core (`PinBoard`, `PinCommands`, `FlowsheetDescription`),
+and the survey keeps the pins a save already holds, but nothing in the game makes or shows them.
 
 The design reference is the "Field Surveyor Mod Plan" doc:
 https://claude.ai/artifact/HioLUTvQab9pYQHNRBcp3M. Use its glossary terms in code and UI. C++ types
@@ -11,8 +13,8 @@ take the prefix `FS` (`AFSSurveyStation`, `UFSGameWorldModule`).
 
 The same user develops **Field Architect** at the same time, in `../satisfactory-planner-table`,
 with another Claude session. It is a working example of everything below (C++ game objects,
-headless specs, packaging, art scripts): read it for patterns, but never edit it. Its side of the
-link between the mods is that session's work: write it a spec instead.
+headless specs, packaging, art scripts): read it for patterns, but never edit it. Anything it
+should change for this mod is that session's work: write it a spec instead.
 
 ## Layout
 
@@ -36,9 +38,8 @@ link between the mods is that session's work: write it a spec instead.
   which holds the mod's subsystems.
   `GameObjects/`: the Survey Station and Survey Tablet, their items, recipes and unlocks
   (`FSContentRegistration`). `Presentation/`: the Slate screens (the Survey Map, the station's
-  screen, the tablet's). `Infrastructure/FSFieldArchitectLink`: the link with Field Architect,
-  through reflection and versioned JSON. `Docs/FieldArchitectLink.md` is the contract, and Field
-  Architect's side of it is that session's.
+  screen, the tablet's). `Docs/FieldArchitectLink.md` tells Field Architect's session that the
+  link is gone.
 - `Scripts/Art/` draws and models the art (Pillow, Blender) and imports it headless into
   `Content/Art` (`/FieldSurveyor/Art`): `distrobox enter sfmod -- Scripts/build-art.sh [--previews]`.
   Renders and previews land in `Saved/Art`. The code falls back to stand-ins when an asset is missing.

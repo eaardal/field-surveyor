@@ -13,10 +13,8 @@
 #include "Domain/Sweep.h"
 
 #include <optional>
-#include <set>
 #include <vector>
 
-#include "Application/PinCommands.h"
 #include "Survey/FSModConfiguration.h"
 #include "FSSurveySubsystem.generated.h"
 
@@ -24,6 +22,9 @@
 // pins, and the sweeps of the last 40 seconds. The server's is the one that changes; SML spawns it
 // there and replicates it to every client (36 tile flags and the pins are small enough for plain
 // replicated properties). Clients ask the server for changes through their UFSSurveyRemote.
+//
+// Nothing in the game pins nodes now that the Flowsheet link with Field Architect is gone: the
+// survey keeps the pins a save already holds, untouched.
 //
 // It also reads the world for the screens: the nodes (with the server's claimed state, which it
 // replicates as one bit per node, since far nodes do not replicate to clients), the map's grid,
@@ -50,7 +51,7 @@ public:
 
 	FieldSurveyor::Domain::ChartedTiles Charted() const;
 	const FieldSurveyor::Domain::PinBoard& Pins() const { return PinBoard; }
-	// Changes with every pin change; Field Architect reads it to know when to ask again.
+	// Changes with every pin change.
 	int64 PinRevision() const { return mPinRevision; }
 
 	// Every node, well and geyser, in id order; read from the world on first ask.
@@ -98,17 +99,6 @@ public:
 	FieldSurveyor::Domain::PinResult PinNode(const FieldSurveyor::Domain::NodeId& Node,
 	                                         const FieldSurveyor::Domain::PinTarget& Target);
 	bool Unpin(const FieldSurveyor::Domain::NodeId& Node);
-	// For pins of Flowsheets and Source nodes Field Architect reports gone.
-	// Pins the node to a Source node, as Field Architect describes the Flowsheet now: only a node
-	// of the Source node's resource. NoSuchSource when Field Architect cannot say.
-	FieldSurveyor::Application::PinToSourceResult PinToSource(const FieldSurveyor::Domain::NodeId& Node,
-		const FieldSurveyor::Domain::FlowsheetId& Flowsheet, const FieldSurveyor::Domain::SourceNodeId& Source);
-	// Asks Field Architect about every Flowsheet with pins, and drops the pins of Flowsheets and
-	// Source nodes it reports gone. Pins wait while it is not installed. True when pins dropped.
-	bool ReconcileWithFieldArchitect();
-	int32 DropFlowsheet(const FieldSurveyor::Domain::FlowsheetId& Flowsheet);
-	int32 KeepSourceNodes(const FieldSurveyor::Domain::FlowsheetId& Flowsheet,
-	                      const std::set<FieldSurveyor::Domain::SourceNodeId>& Existing);
 
 	// Fires on every change, on the server and (once it replicates) on clients.
 	FSimpleMulticastDelegate OnChanged;
@@ -140,14 +130,6 @@ private:
 	// Every few seconds on the server: drops sweeps that are over, publishes claimed state.
 	void Tick5s();
 
-public:
-	// "Pins for a Flowsheet", for Field Architect, which calls it through reflection with versioned
-	// JSON (FFSFieldArchitectLink, Docs/FieldArchitectLink.md): each Source node's pinned nodes,
-	// with the pin revision.
-	UFUNCTION()
-	FString PinsForFlowsheet(const FString& Request);
-
-private:
 	// On the server: the host's settings into the replicated fields.
 	void ReadSettings();
 	// The claimed and seen states, as bits for the clients.

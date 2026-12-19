@@ -34,8 +34,8 @@ private:
 	bool bListed = false;
 };
 
-// The map's filters: claimed, unclaimed and pinned, and a toggle per resource with the count of
-// its nodes on the map by purity.
+// The map's filters: claimed and unclaimed, and a toggle per resource with the count of its nodes
+// on the map by purity.
 class SFSMapFilterPanel : public SCompoundWidget
 {
 public:
@@ -51,8 +51,8 @@ private:
 	TSharedPtr<FFSMapState> State;
 };
 
-// What is selected on the map: the tile, and the node with its purity, claimed state, satellites
-// and pin.
+// What is selected on the map: the tile, and the node with its purity, claimed state and
+// satellites.
 class SFSSelectionPanel : public SCompoundWidget
 {
 public:
