@@ -59,10 +59,15 @@ namespace FSUi
 			];
 	}
 
-	// A line of small text that wraps, for hints and reasons.
+	// A line of small text that wraps, for costs and reasons. Collapsed while it says nothing.
 	inline TSharedRef<SWidget> Note(const TAttribute<FText>& Text, const TAttribute<FSlateColor>& Color = FSlateColor(FSUiStyle::Dim))
 	{
-		return SNew(STextBlock).Text(Text).Font(FSUiStyle::Font(9)).ColorAndOpacity(Color).AutoWrapText(true);
+		return SNew(STextBlock)
+			.Text(Text)
+			.Font(FSUiStyle::Font(9))
+			.ColorAndOpacity(Color)
+			.AutoWrapText(true)
+			.Visibility_Lambda([Text]() { return Text.Get().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; });
 	}
 
 	inline TSharedRef<SWidget> Toggle(const FText& Text, TFunction<bool()> IsOn, TFunction<void(bool)> Set)
@@ -95,10 +100,8 @@ namespace FSUi
 			];
 	}
 
-	// The screen's title, the map's controls, and a Close button.
-	inline TSharedRef<SWidget> TitleBar(const FText& Title, FSimpleDelegate OnClose,
-	                                    const FText& Controls = NSLOCTEXT("FieldSurveyor", "MapControls",
-	                                                                      "Wheel to zoom, drag to pan, click to select."))
+	// The screen's title, the map's controls where they need saying, and a Close button.
+	inline TSharedRef<SWidget> TitleBar(const FText& Title, FSimpleDelegate OnClose, const FText& Controls = FText())
 	{
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)

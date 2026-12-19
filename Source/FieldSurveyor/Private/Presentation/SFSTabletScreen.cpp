@@ -35,7 +35,7 @@ void SFSTabletScreen::Construct(const FArguments& InArgs)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 				[
 					FSUi::TitleBar(LOCTEXT("TabletTitle", "SURVEY TABLET"), InArgs._OnClose,
-					               LOCTEXT("TabletControls", "Wheel to zoom, drag to pan, click to add a waypoint, right-click one to remove it."))
+					               LOCTEXT("TabletControls", "Click: add waypoint. Right-click: remove."))
 				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
@@ -77,33 +77,24 @@ void SFSTabletScreen::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(16.f, 0.f, 0.f, 0.f)
 					[
 						FSUi::SidePanel(FSUi::InfoPanelWidth,
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								SAssignNew(Route, SFSRoutePanel)
-								.State(State)
-								.OnRemove_Lambda([this, Weak](int32 Index)
+							SAssignNew(Route, SFSRoutePanel)
+							.State(State)
+							.OnRemove_Lambda([this, Weak](int32 Index)
+							{
+								if (Weak.IsValid())
 								{
-									if (Weak.IsValid())
-									{
-										Weak->RemoveWaypoint(Index);
-										ReadRoute();
-									}
-								})
-								.OnClear_Lambda([this, Weak]()
+									Weak->RemoveWaypoint(Index);
+									ReadRoute();
+								}
+							})
+							.OnClear_Lambda([this, Weak]()
+							{
+								if (Weak.IsValid())
 								{
-									if (Weak.IsValid())
-									{
-										Weak->ClearRoute();
-										ReadRoute();
-									}
-								})
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
-							[
-								FSUi::Note(LOCTEXT("TabletHint", "The map as this save has charted it. Sweeping and charting "
-								                                 "take a Survey Station."))
-							])
+									Weak->ClearRoute();
+									ReadRoute();
+								}
+							}))
 					]
 				]
 			]

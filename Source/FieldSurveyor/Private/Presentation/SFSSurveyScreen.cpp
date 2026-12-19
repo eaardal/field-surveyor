@@ -179,34 +179,17 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeOffScreen()
 					.Font(FSUiStyle::HeadingFont(28))
 					.ColorAndOpacity(FSUiStyle::Warning)
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)
-				[
-					SNew(STextBlock)
-					.Text(LOCTEXT("OffWhy", "The Survey Station is off: it lacks power. Connect a power line to the "
-					                        "connector on its roof, from a grid with power to spare."))
-					.Font(FSUiStyle::Font(12))
-					.ColorAndOpacity(FSUiStyle::Phosphor)
-					.Justification(ETextJustify::Center)
-					.AutoWrapText(true)
-				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 10.f, 0.f, 0.f)
 				[
 					SNew(STextBlock)
 					.Text_Lambda([this]()
 					{
 						const AFSSurveyStation* Held = Station.Get();
-						const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(Held);
-						return FText::Format(LOCTEXT("OffDraw", "Powered, it draws {0} MW: {1} MW, and {2} MW for each of the "
-						                                        "{3} charted {3}|plural(one=tile,other=tiles) it keeps up."),
-						                     FText::AsNumber(Held ? Held->PowerDrawMW(false) : 0.f),
-						                     FText::AsNumber(Domain::StationPower::RestMW),
-						                     FText::AsNumber(Domain::StationPower::PerChartedTileMW),
-						                     FText::AsNumber(Survey ? Survey->Charted().Count() : 0));
+						return FText::Format(LOCTEXT("OffDraw", "Needs {0} MW"), FText::AsNumber(Held ? Held->PowerDrawMW(false) : 0.f));
 					})
-					.Font(FSUiStyle::Font(11))
+					.Font(FSUiStyle::Font(12))
 					.ColorAndOpacity(FSUiStyle::Dim)
 					.Justification(ETextJustify::Center)
-					.AutoWrapText(true)
 				]
 			]
 		];
@@ -260,9 +243,7 @@ TSharedRef<SWidget> SFSSurveyScreen::MakeLeftCreditPanel()
 					Parts.Add(FString::Printf(TEXT("%d %s"), Amount.Amount,
 					                          *FSResourceInfo::Name(Domain::ResourceId{FSText::ToStd(Amount.ItemClass->GetPathName())}).ToString()));
 				}
-				return FText::Format(LOCTEXT("LeftCredit", "An earlier version kept coupons and slugs in the station: {0}. "
-				                                           "Sweeps and charting are now paid from what you carry."),
-				                     FText::FromString(FString::Join(Parts, TEXT(", "))));
+				return FText::FromString(FString::Join(Parts, TEXT(", ")));
 			}), FSlateColor(FSUiStyle::Warning))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
@@ -464,24 +445,22 @@ void SFSSurveyScreen::OpenSweepPayment()
 		.Paid = TAttribute<bool>::CreateLambda([this]() { return CarriedPowerShards() >= Domain::Sweep::PowerShardCost; }),
 		.Short = TAttribute<bool>::CreateLambda([this]() { return CarriedPowerShards() < Domain::Sweep::PowerShardCost; }),
 	});
+	Lines.Add(FFSPaymentLine{
+		.Item = FText::Format(LOCTEXT("PaySweepPower", "Power, for {0} s"), FText::AsNumber(Domain::Sweep::ArmTurnSeconds)),
+		.Cost = FText::Format(LOCTEXT("PaySweepPowerCost", "+{0} MW"), FText::AsNumber(AFSSurveyStation::SweepPowerMW)),
+		.CarriedText = LOCTEXT("PaySweepPowerFrom", "this station"),
+		.Paid = true,
+	});
 	ShowPayment(SNew(SFSPaymentDialog)
 		.Title(LOCTEXT("PaySweepTitle", "PAY TO SWEEP"))
-		.Description(FText::Format(
-			LOCTEXT("PaySweepWhat", "Sweeps the planet from the Space Elevator for {0}. The arm turns for {1} s and draws "
-			                        "{2} MW more from the station's power grid; what it finds lights up on the map, then fades."),
-			ResourceList(Chosen), FText::AsNumber(Domain::Sweep::ArmTurnSeconds), FText::AsNumber(AFSSurveyStation::SweepPowerMW)))
+		.Description(FText::Format(LOCTEXT("PaySweepWhat", "Sweeps the planet for {0}."), ResourceList(Chosen)))
 		.CostHeading(LOCTEXT("PaySweepHeading", "ITEM"))
 		.Lines(Lines)
 		.Note_Lambda([this, CanPay]()
 		{
-			if (CanPay())
-			{
-				return FText::Format(LOCTEXT("PaySweepWith", "Pays with {0} Power {0}|plural(one=Shard,other=Shards) from "
-				                                             "your inventory."), FText::AsNumber(Domain::Sweep::PowerShardCost));
-			}
-			return CheckSweep() == Application::SweepResult::NoPowerShard
-				? LOCTEXT("PaySweepNone", "You carry no Power Shard.")
-				: SweepText();
+			// A shortage shows in the lines; any other reason shows here.
+			const Application::SweepResult Check = CheckSweep();
+			return CanPay() || Check == Application::SweepResult::NoPowerShard ? FText() : SweepText();
 		})
 		.PayLabel(LOCTEXT("PaySweep", "Pay and sweep"))
 		.CanPay_Lambda(CanPay)
@@ -522,7 +501,7 @@ void SFSSurveyScreen::OpenChartPayment()
 	});
 	// The power to keep the tile up, from then on: not carried, so its column says where it comes from.
 	Lines.Add(FFSPaymentLine{
-		.Item = LOCTEXT("PayChartPower", "Power, for as long as it is charted"),
+		.Item = LOCTEXT("PayChartPower", "Power, while charted"),
 		.Cost = FText::Format(LOCTEXT("PayChartPowerCost", "+{0} MW"),
 		                      FText::AsNumber(Domain::StationPower::PerChartedTileMW)),
 		.CarriedText = LOCTEXT("PayChartPowerFrom", "each station"),
@@ -530,24 +509,10 @@ void SFSSurveyScreen::OpenChartPayment()
 	});
 	ShowPayment(SNew(SFSPaymentDialog)
 		.Title(FText::Format(LOCTEXT("PayChartTitle", "PAY TO CHART {0}"), TileName))
-		.Description(FText::Format(
-			LOCTEXT("PayChartWhat", "Charts tile {0} for everyone in this save, for good: its terrain, and every node on it "
-			                        "you can scan for, now and as research brings more. From then on every Survey Station "
-			                        "draws {1} MW more from its power grid to keep the tile up."),
-			TileName, FText::AsNumber(Domain::StationPower::PerChartedTileMW)))
+		.Description(FText::Format(LOCTEXT("PayChartWhat", "Charts tile {0} for everyone in this save."), TileName))
 		.CostHeading(LOCTEXT("PayChartHeading", "ITEM"))
 		.Lines(Lines)
-		.Note_Lambda([this, CanPay, Price]()
-		{
-			if (Price == 0)
-			{
-				return LOCTEXT("PayChartFree", "Charting is free in this save (the host's mod settings).");
-			}
-			return CanPay()
-				? FText::Format(LOCTEXT("PayChartWith", "Pays with {0} FICSIT Coupons from your inventory."), FText::AsNumber(Price))
-				: FText::Format(LOCTEXT("PayChartShort", "You carry {0} of the {1} FICSIT Coupons it costs."),
-				                FText::AsNumber(CarriedCoupons()), FText::AsNumber(Price));
-		})
+		.Note(Price == 0 ? LOCTEXT("PayChartFree", "Free in this save.") : FText())
 		.PayLabel(LOCTEXT("PayChart", "Pay and chart"))
 		.CanPay_Lambda(CanPay)
 		.OnPay_Lambda([this, Tile]()
@@ -578,17 +543,16 @@ FText SFSSurveyScreen::SweepText() const
 	switch (CheckSweep())
 	{
 	case Application::SweepResult::Started:
-		return FText::Format(LOCTEXT("SweepCost", "Costs {0} Power {0}|plural(one=Shard,other=Shards) you carry, and {1} MW "
-		                                          "more for {2} s."),
+		return FText::Format(LOCTEXT("SweepCost", "{0} Power {0}|plural(one=Shard,other=Shards), +{1} MW for {2} s"),
 		                     FText::AsNumber(Domain::Sweep::PowerShardCost), FText::AsNumber(AFSSurveyStation::SweepPowerMW),
 		                     FText::AsNumber(Domain::Sweep::ArmTurnSeconds));
-	case Application::SweepResult::NothingChosen: return LOCTEXT("SweepNothing", "Tick the resources to sweep for.");
-	case Application::SweepResult::NotScannable: return LOCTEXT("SweepNotScannable", "Something ticked cannot be swept for yet.");
-	case Application::SweepResult::NoUplink: return LOCTEXT("SweepNoUplink", "No uplink: build the Space Elevator.");
-	case Application::SweepResult::NoPower: return LOCTEXT("SweepNoPower", "No power: connect the station to a power grid.");
-	case Application::SweepResult::ArmStillTurning: return LOCTEXT("SweepTurning", "Sweeping: the arm is still turning.");
+	case Application::SweepResult::NothingChosen: return FText();
+	case Application::SweepResult::NotScannable: return LOCTEXT("SweepNotScannable", "Something ticked can't be swept for yet");
+	case Application::SweepResult::NoUplink: return LOCTEXT("SweepNoUplink", "No uplink");
+	case Application::SweepResult::NoPower: return LOCTEXT("SweepNoPower", "No power");
+	case Application::SweepResult::ArmStillTurning: return LOCTEXT("SweepTurning", "Sweeping...");
 	case Application::SweepResult::NoPowerShard:
-		return FText::Format(LOCTEXT("SweepNoShard", "Costs {0} Power {0}|plural(one=Shard,other=Shards): you carry none."),
+		return FText::Format(LOCTEXT("SweepNoShard", "{0} Power {0}|plural(one=Shard,other=Shards); you carry none"),
 		                     FText::AsNumber(Domain::Sweep::PowerShardCost));
 	}
 	return FText();
@@ -599,17 +563,16 @@ FText SFSSurveyScreen::ChartText() const
 	const std::optional<Application::ChartResult> Check = CheckChart();
 	if (!Check)
 	{
-		return LOCTEXT("ChartSelect", "Select a tile on the map to chart it. A charted tile shows all its terrain and every node you can scan for, for good.");
+		return FText();
 	}
 	switch (*Check)
 	{
 	case Application::ChartResult::Charted:
-		return FText::Format(LOCTEXT("ChartReady", "Costs {0} FICSIT {0}|plural(one=Coupon,other=Coupons); charted for "
-		                                           "everyone in this save. Each tile costs 1 more than the last, up to {1}."),
-		                     FText::AsNumber(FMath::Max(TilePrice(), 0)), FText::AsNumber(MostTilePrice()));
-	case Application::ChartResult::AlreadyCharted: return LOCTEXT("ChartDone", "Already charted.");
+		return FText::Format(LOCTEXT("ChartReady", "{0} FICSIT {0}|plural(one=Coupon,other=Coupons), +{1} MW"),
+		                     FText::AsNumber(FMath::Max(TilePrice(), 0)), FText::AsNumber(Domain::StationPower::PerChartedTileMW));
+	case Application::ChartResult::AlreadyCharted: return LOCTEXT("ChartDone", "Already charted");
 	case Application::ChartResult::NotEnoughCoupons:
-		return FText::Format(LOCTEXT("ChartCoupons", "Costs {0} FICSIT {0}|plural(one=Coupon,other=Coupons); you carry {1}."),
+		return FText::Format(LOCTEXT("ChartCoupons", "{0} FICSIT {0}|plural(one=Coupon,other=Coupons); you carry {1}"),
 		                     FText::AsNumber(TilePrice()), FText::AsNumber(CarriedCoupons()));
 	}
 	return FText();
@@ -618,7 +581,7 @@ FText SFSSurveyScreen::ChartText() const
 FText SFSSurveyScreen::UplinkText() const
 {
 	return State->Uplink ? LOCTEXT("UplinkOk", "UPLINK: Space Elevator")
-	                     : LOCTEXT("UplinkMissing", "NO UPLINK: build the Space Elevator to sweep");
+	                     : LOCTEXT("UplinkMissing", "NO UPLINK: no Space Elevator");
 }
 
 FSlateColor SFSSurveyScreen::UplinkColor() const
@@ -631,14 +594,12 @@ FText SFSSurveyScreen::PowerText() const
 	const AFSSurveyStation* Held = Station.Get();
 	if (!Held || !Held->HasPower())
 	{
-		return LOCTEXT("PowerMissing", "NO POWER: connect the station to a power grid");
+		return LOCTEXT("PowerMissing", "NO POWER");
 	}
 	const FText Draw = FText::AsNumber(Held->PowerDrawMW());
 	return Held->IsSweeping()
 		? FText::Format(LOCTEXT("PowerSweeping", "POWER: {0} MW, sweeping"), Draw)
-		: FText::Format(LOCTEXT("PowerResting", "POWER: {0} MW, keeping {1} charted {1}|plural(one=tile,other=tiles) up "
-		                                        "({2} MW each)"), Draw, FText::AsNumber(State->Charted.Count()),
-		                FText::AsNumber(Domain::StationPower::PerChartedTileMW));
+		: FText::Format(LOCTEXT("PowerResting", "POWER: {0} MW"), Draw);
 }
 
 FSlateColor SFSSurveyScreen::PowerColor() const

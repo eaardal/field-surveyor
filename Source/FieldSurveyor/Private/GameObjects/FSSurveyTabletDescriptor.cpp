@@ -24,8 +24,7 @@ UFSSurveyTabletDescriptor::UFSSurveyTabletDescriptor()
 {
 	mDisplayName = LOCTEXT("SurveyTabletName", "Survey Tablet");
 	mDescription = LOCTEXT("SurveyTabletDescription",
-	                       "Shows the Survey Map in the field: the charted tiles, their nodes and your position. "
-	                       "Press primary fire to open it. It cannot sweep or chart: that takes a Survey Station.");
+	                       "Shows the charted Survey Map around you. Primary fire opens it.");
 	mStackSize = EStackSize::SS_ONE;
 	mForm = EResourceForm::RF_SOLID;
 	// Asset items fill this cache in PostLoad, which a C++-only item never runs (Field Architect's

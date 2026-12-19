@@ -201,7 +201,7 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 	{
 		Card->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 		[
-			FSUi::Note(LOCTEXT("TipNoRates", "The game gives no rates for this node."))
+			FSUi::Note(LOCTEXT("TipNoRates", "No rates known"))
 		];
 	}
 	else
@@ -261,14 +261,14 @@ TSharedRef<SWidget> SFSNodeTooltip::MakeCard(const Domain::Node& Node) const
 		{
 			Card->AddSlot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 			[
-				FSUi::Note(LOCTEXT("TipWell", "An extractor on every satellite, all added up."))
+				FSUi::Note(LOCTEXT("TipWell", "All satellites together"))
 			];
 		}
 		else if (Rows[0].Unit == Domain::YieldUnit::Megawatts)
 		{
 			Card->AddSlot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 			[
-				FSUi::Note(LOCTEXT("TipGeyser", "Its output swings between the two; it cannot be overclocked."))
+				FSUi::Note(LOCTEXT("TipGeyser", "Output varies; no overclocking"))
 			];
 		}
 	}

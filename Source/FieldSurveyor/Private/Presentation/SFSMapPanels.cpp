@@ -176,13 +176,6 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 			.State(State)
 			.MakeRow(SFSResourceList::FMakeRow::CreateSP(this, &SFSMapFilterPanel::MakeRow))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-		[
-			FSUi::Note(LOCTEXT("MapHint", "Counts are of the nodes the map shows: on charted tiles, ones you have been "
-			                              "near or seen on the game's map, ones you have built on, and ones lit by a sweep. "
-			                              "Untick I, N or P to hide impure, normal or pure nodes. "
-			                              "Claimed markers are muted, with a check; Resource Wells are square."))
-		]
 	];
 }
 
@@ -291,7 +284,7 @@ FText SFSSelectionPanel::TileText() const
 {
 	if (!State || !State->SelectedTile)
 	{
-		return LOCTEXT("NothingSelected", "Click a tile or a marker on the map.");
+		return LOCTEXT("NothingSelected", "Nothing selected");
 	}
 	const Domain::Tile Tile = *State->SelectedTile;
 	return FText::Format(State->Charted.IsCharted(Tile) ? LOCTEXT("TileCharted", "Tile {0}: charted")
@@ -369,12 +362,6 @@ void SFSRoutePanel::Construct(const FArguments& InArgs)
 				}), TAttribute<bool>::CreateLambda([Shared]() { return Shared && !Shared->Route.IsEmpty(); }))
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
-		[
-			FSUi::Note(LOCTEXT("RouteHint", "Click the map to add a waypoint, at a node or any spot; right-click one to remove it. "
-			                                "The tablet's screen leads you along the route in order, and a waypoint drops off "
-			                                "when you come within twice the size of its ring there."))
-		]
 	];
 	Rebuild();
 }
@@ -398,7 +385,7 @@ void SFSRoutePanel::Rebuild()
 	{
 		Rows->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).Text(LOCTEXT("NoWaypoints", "No waypoints yet.")).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
+			SNew(STextBlock).Text(LOCTEXT("NoWaypoints", "No waypoints")).Font(FSUiStyle::Font(10)).ColorAndOpacity(FSUiStyle::Phosphor)
 		];
 		return;
 	}
