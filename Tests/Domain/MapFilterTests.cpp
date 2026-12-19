@@ -137,3 +137,17 @@ TEST_CASE("The counts still count a purity toggled off, as they do a resource", 
 
     CHECK(counts.at(Iron) == PurityCounts{.Impure = 1, .Normal = 0, .Pure = 1});
 }
+
+TEST_CASE("The purity toggles leave finds alone: they have no purity", "[MapFilter]")
+{
+    MapFilter filter;
+    filter.ShowImpure = false;
+    filter.ShowNormal = false;
+    filter.ShowPure = false;
+    Node sphere = MakeNode("m", ResourceId{"/Game/FactoryGame/Prototype/WAT/Desc_WAT2.Desc_WAT2_C"}, Purity::Normal, false);
+    sphere.Kind = NodeKind::MercerSphere;
+    CHECK(filter.Shows(sphere, false));
+    CHECK_FALSE(filter.Shows(MakeNode("a", Iron, Purity::Normal, false), false));
+    filter.Hidden = {sphere.Resource};
+    CHECK_FALSE(filter.Shows(sphere, false));
+}

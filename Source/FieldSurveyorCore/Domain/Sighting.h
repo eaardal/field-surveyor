@@ -9,9 +9,13 @@ namespace FieldSurveyor::Domain
     inline constexpr double SightRangeCm = 5000.0;
 
     // Whether a player at the point sees the node: within range of it, or of one of a Resource
-    // Well's satellites.
+    // Well's satellites. Never a find: those show only through their research.
     constexpr bool IsInSight(const Node& node, WorldPoint player)
     {
+        if (IsFind(node.Kind))
+        {
+            return false;
+        }
         auto inRange = [player](WorldPoint at)
         {
             const double dx = at.X - player.X;

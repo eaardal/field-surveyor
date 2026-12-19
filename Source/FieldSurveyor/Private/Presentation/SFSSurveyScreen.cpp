@@ -374,6 +374,12 @@ int32 SFSSurveyScreen::MostTilePrice() const
 	return Survey ? Survey->MostTilePrice() : UFSModConfiguration::DefaultTilePrice;
 }
 
+double SFSSurveyScreen::UpkeepPerTileMW() const
+{
+	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(Station.Get());
+	return Domain::UpkeepPerTileMW(Survey ? Survey->Research() : Domain::ResearchDone());
+}
+
 int32 SFSSurveyScreen::TilePrice() const
 {
 	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(Station.Get());
@@ -502,8 +508,7 @@ void SFSSurveyScreen::OpenChartPayment()
 	// The power to keep the tile up, from then on: not carried, so its column says where it comes from.
 	Lines.Add(FFSPaymentLine{
 		.Item = LOCTEXT("PayChartPower", "Power, while charted"),
-		.Cost = FText::Format(LOCTEXT("PayChartPowerCost", "+{0} MW"),
-		                      FText::AsNumber(Domain::StationPower::PerChartedTileMW)),
+		.Cost = FText::Format(LOCTEXT("PayChartPowerCost", "+{0} MW"), FText::AsNumber(UpkeepPerTileMW())),
 		.CarriedText = LOCTEXT("PayChartPowerFrom", "each station"),
 		.Paid = true,
 	});
@@ -548,6 +553,7 @@ FText SFSSurveyScreen::SweepText() const
 		                     FText::AsNumber(Domain::Sweep::ArmTurnSeconds));
 	case Application::SweepResult::NothingChosen: return FText();
 	case Application::SweepResult::NotScannable: return LOCTEXT("SweepNotScannable", "Something ticked can't be swept for yet");
+	case Application::SweepResult::NoStation: return LOCTEXT("SweepNoStation", "No Survey Station");
 	case Application::SweepResult::NoUplink: return LOCTEXT("SweepNoUplink", "No uplink");
 	case Application::SweepResult::NoPower: return LOCTEXT("SweepNoPower", "No power");
 	case Application::SweepResult::ArmStillTurning: return LOCTEXT("SweepTurning", "Sweeping...");
@@ -569,7 +575,7 @@ FText SFSSurveyScreen::ChartText() const
 	{
 	case Application::ChartResult::Charted:
 		return FText::Format(LOCTEXT("ChartReady", "{0} FICSIT {0}|plural(one=Coupon,other=Coupons), +{1} MW"),
-		                     FText::AsNumber(FMath::Max(TilePrice(), 0)), FText::AsNumber(Domain::StationPower::PerChartedTileMW));
+		                     FText::AsNumber(FMath::Max(TilePrice(), 0)), FText::AsNumber(UpkeepPerTileMW()));
 	case Application::ChartResult::AlreadyCharted: return LOCTEXT("ChartDone", "Already charted");
 	case Application::ChartResult::NotEnoughCoupons:
 		return FText::Format(LOCTEXT("ChartCoupons", "{0} FICSIT {0}|plural(one=Coupon,other=Coupons); you carry {1}"),

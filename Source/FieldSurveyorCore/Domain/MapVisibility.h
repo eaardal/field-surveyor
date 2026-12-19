@@ -35,10 +35,12 @@ namespace FieldSurveyor::Domain
         bool IsVisible() const { return Brightness > 0.0; }
     };
 
-    // A claimed node, and one a player has seen, show wherever they are. A charted tile shows every
+    // A find someone has picked up is gone. A claimed node (a looted crash site too), and one a player
+    // has seen, show wherever they are. A charted tile shows every
     // node of every resource the player can scan for, so nodes of a resource researched later
     // appear by themselves. Anywhere else, a node shows only as a blip of a sweep for its
-    // resource; of overlapping sweeps, the brightest blip counts.
+    // resource; of overlapping sweeps, the brightest blip counts. Finds show the same way, once their
+    // research makes them scannable.
     FS_CORE_API MarkerVisibility VisibilityOf(const Node& node, const SurveyGrid& grid, const ChartedTiles& charted,
         const ResourceSet& scannable, std::span<const Sweep> sweeps, double nowSeconds);
 }

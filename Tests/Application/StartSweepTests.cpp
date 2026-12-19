@@ -96,3 +96,12 @@ TEST_CASE("A station sweeps again only once its arm has turned", "[StartSweep]")
     CHECK(credit.ShardsTaken == 0);
     CHECK(StartSweep({Iron}, Scannable, conditions, credit, 110.0).Result == SweepResult::Started);
 }
+
+TEST_CASE("A sweep's blips last as long as the station's research says", "[StartSweep]")
+{
+    FakePurse credit = TwoShards();
+    CHECK(StartSweep({Iron}, Scannable, Ready(), credit, 0.0).Started->BlipSeconds == Sweep::DefaultBlipSeconds);
+    SweepConditions phosphor = Ready();
+    phosphor.BlipSeconds = BlipSecondsFor({Research::LongPersistencePhosphor});
+    CHECK(StartSweep({Iron}, Scannable, phosphor, credit, 0.0).Started->BlipSeconds == 120.0);
+}

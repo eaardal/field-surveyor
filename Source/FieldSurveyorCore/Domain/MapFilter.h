@@ -56,10 +56,12 @@ namespace FieldSurveyor::Domain
             return node.Claimed ? ShowClaimed : ShowUnclaimed;
         }
 
-        // A Resource Well goes by its own purity, as the counts do.
+        // A Resource Well goes by its own purity, as the counts do. A find has no purity: the purity
+        // toggles leave it alone.
         bool Shows(const Node& node, bool pinned) const
         {
-            return !Hidden.contains(node.Resource) && ShowsPurity(node.Purity) && ShowsState(node, pinned);
+            return !Hidden.contains(node.Resource) && (IsFind(node.Kind) || ShowsPurity(node.Purity))
+                && ShowsState(node, pinned);
         }
     };
 
@@ -85,9 +87,10 @@ namespace FieldSurveyor::Domain
     };
 
     // The list beside the map: the nodes it shows (charted, or lit by a sweep), counted by
-    // resource and purity. The claimed and pinned filters apply, the resource and purity toggles do
-    // not, so a resource or purity toggled off still says how many of it the map would show. `visibility` matches
-    // `nodes` one for one; nodes past its end are not counted.
+    // resource and purity (a find, with no purity, as Normal). The claimed and pinned filters
+    // apply, the resource and purity toggles do not, so a resource or purity toggled off still says
+    // how many of it the map would show. `visibility` matches `nodes` one for one; nodes past its
+    // end are not counted.
     FS_CORE_API std::map<ResourceId, PurityCounts> CountShown(std::span<const Node> nodes,
         std::span<const MarkerVisibility> visibility, const MapFilter& filter, const PinBoard& pins);
 }

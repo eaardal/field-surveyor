@@ -145,7 +145,8 @@ Domain::WorldBounds FFSWorldReader::MapBounds(UWorld* World)
 	return DefaultMapBounds;
 }
 
-Domain::ResourceSet FFSWorldReader::Scannable(UWorld* World, const std::vector<Domain::Node>& Nodes)
+Domain::ResourceSet FFSWorldReader::Scannable(UWorld* World, const std::vector<Domain::Node>& Nodes,
+                                              const Domain::ResearchDone& Research)
 {
 	Domain::ResourceSet ScannerList;
 	if (AFGUnlockSubsystem* Unlocks = World ? AFGUnlockSubsystem::Get(World) : nullptr)
@@ -159,7 +160,8 @@ Domain::ResourceSet FFSWorldReader::Scannable(UWorld* World, const std::vector<D
 		}
 	}
 	AFGRecipeManager* Recipes = World ? AFGRecipeManager::Get(World) : nullptr;
-	return Domain::ScannableResources(ScannerList, Nodes, CanBuild(Recipes, PressurizerRecipe), CanBuild(Recipes, GeothermalRecipe));
+	return Domain::ScannableResources(ScannerList, Nodes, CanBuild(Recipes, PressurizerRecipe), CanBuild(Recipes, GeothermalRecipe),
+	                                  Research);
 }
 
 Domain::ResourceId FFSWorldReader::IdOf(const UClass* Resource)

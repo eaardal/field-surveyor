@@ -1,5 +1,7 @@
 #include "Application/StationCommands.h"
 
+#include "Domain/Bearing.h"
+
 #include <algorithm>
 
 namespace FieldSurveyor::Application
@@ -71,7 +73,48 @@ namespace FieldSurveyor::Application
         credit.TakePowerShards(Sweep::PowerShardCost);
         return SweepOutcome{
             .Result = SweepResult::Started,
-            .Started = Sweep{.Resources = chosen, .Origin = *conditions.Uplink, .StartSeconds = nowSeconds},
+            .Started = Sweep{.Resources = chosen, .Origin = *conditions.Uplink, .StartSeconds = nowSeconds,
+                             .BlipSeconds = conditions.BlipSeconds},
         };
+    }
+
+    namespace
+    {
+        // How near a refusal comes to a sweep: a station that would start it first, then one short
+        // only of the player's Power Shard, and so back through the checks.
+        int Readiness(SweepResult result)
+        {
+            return result == SweepResult::Started ? static_cast<int>(SweepResult::NoPowerShard) + 1
+                                                  : static_cast<int>(result);
+        }
+    }
+
+    RemoteSweepCheck CheckRemoteSweep(const ResourceSet& chosen, const ResourceSet& scannable,
+        std::span<const RemoteStation> stations, WorldPoint player, int powerShards, double nowSeconds)
+    {
+        if (chosen.empty())
+        {
+            return {SweepResult::NothingChosen};
+        }
+        if (!std::ranges::all_of(chosen, [&](const ResourceId& resource) { return scannable.contains(resource); }))
+        {
+            return {SweepResult::NotScannable};
+        }
+        RemoteSweepCheck best{SweepResult::NoStation};
+        double bestDistance = 0.0;
+        for (std::size_t index = 0; index < stations.size(); ++index)
+        {
+            const SweepResult result =
+                CheckSweep(chosen, scannable, stations[index].Conditions, powerShards, nowSeconds);
+            const double distance = DistanceCm(stations[index].At, player);
+            const bool better = !best.Station || Readiness(result) > Readiness(best.Result)
+                || (Readiness(result) == Readiness(best.Result) && distance < bestDistance);
+            if (better)
+            {
+                best = RemoteSweepCheck{.Result = result, .Station = index};
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 }

@@ -398,6 +398,7 @@ Application::SweepConditions AFSSurveyStation::SweepConditions() const
 		.Uplink = Survey ? Survey->Uplink() : std::nullopt,
 		.HasPower = HasPower(),
 		.LastSweepStartSeconds = mLastSweepStart >= 0.0 ? std::optional<double>(mLastSweepStart) : std::nullopt,
+		.BlipSeconds = Domain::BlipSecondsFor(Survey ? Survey->Research() : Domain::ResearchDone()),
 	};
 }
 
@@ -432,7 +433,8 @@ Application::ChartResult AFSSurveyStation::Chart(Domain::Tile Tile, Application:
 float AFSSurveyStation::PowerDrawMW(bool bSweeping) const
 {
 	const AFSSurveySubsystem* Survey = AFSSurveySubsystem::Get(this);
-	return static_cast<float>(Domain::StationDrawMW(Survey ? Survey->Charted() : Domain::ChartedTiles(), bSweeping));
+	return static_cast<float>(Domain::StationDrawMW(Survey ? Survey->Charted() : Domain::ChartedTiles(), bSweeping,
+	                                                Survey ? Survey->Research() : Domain::ResearchDone()));
 }
 
 float AFSSurveyStation::PowerDrawMW() const

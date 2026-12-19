@@ -9,7 +9,8 @@ namespace FieldSurveyor::Domain
     {
         if (node.Claimed)
         {
-            return MarkerVisibility{.Reason = MarkerReason::Claimed, .Brightness = 1.0};
+            return IsPickup(node.Kind) ? MarkerVisibility{}
+                                       : MarkerVisibility{.Reason = MarkerReason::Claimed, .Brightness = 1.0};
         }
         const std::optional<Tile> tile = grid.TileAt(node.Location);
         if (tile && charted.IsCharted(*tile) && scannable.contains(node.Resource))

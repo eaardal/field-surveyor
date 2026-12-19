@@ -53,6 +53,8 @@ public:
 
 	int32 CarriedCoupons() const;
 	// What charting the next tile costs, and the most a tile costs.
+	// What each charted tile draws, with the research done.
+	double UpkeepPerTileMW() const;
 	int32 TilePrice() const;
 	int32 MostTilePrice() const;
 	int32 CarriedPowerShards() const;

@@ -24,7 +24,22 @@ namespace
 TEST_CASE("The arm turns once in 10 seconds, and blips last 30", "[Sweep]")
 {
     CHECK(Sweep::ArmTurnSeconds == 10.0);
-    CHECK(Sweep::BlipSeconds == 30.0);
+    CHECK(Sweep::DefaultBlipSeconds == 30.0);
+    CHECK(IronAndCopperSweep().BlipSeconds == 30.0);
+    CHECK(IronAndCopperSweep().EndSeconds() == 140.0);
+}
+
+TEST_CASE("Long-Persistence Phosphor holds blips for 2 minutes", "[Sweep]")
+{
+    CHECK(BlipSecondsFor({}) == 30.0);
+    CHECK(BlipSecondsFor({Research::LongPersistencePhosphor}) == 120.0);
+    Sweep sweep = IronAndCopperSweep();
+    sweep.BlipSeconds = Sweep::PhosphorBlipSeconds;
+    // Due east, so lit at 102.5 s: full until 5 s before the end, then fading.
+    CHECK(sweep.BlipBrightness({1500.0, 1000.0}, 200.0) == 1.0);
+    CHECK_THAT(sweep.BlipBrightness({1500.0, 1000.0}, 220.0), WithinAbs(0.5, 1e-9));
+    CHECK(sweep.BlipBrightness({1500.0, 1000.0}, 222.5) == 0.0);
+    CHECK(sweep.EndSeconds() == 230.0);
 }
 
 TEST_CASE("A sweep covers only the resources chosen for it", "[Sweep]")

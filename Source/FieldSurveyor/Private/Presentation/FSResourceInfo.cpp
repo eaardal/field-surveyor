@@ -115,6 +115,10 @@ namespace FSResourceInfo
 		case Domain::NodeKind::ResourceNode: return LOCTEXT("KindNode", "Resource node");
 		case Domain::NodeKind::ResourceWell: return LOCTEXT("KindWell", "Resource Well");
 		case Domain::NodeKind::Geyser: return LOCTEXT("KindGeyser", "Geyser");
+		case Domain::NodeKind::PowerSlug: return LOCTEXT("KindSlug", "Power Slug");
+		case Domain::NodeKind::Somersloop: return LOCTEXT("KindSomersloop", "Somersloop");
+		case Domain::NodeKind::MercerSphere: return LOCTEXT("KindMercer", "Mercer Sphere");
+		case Domain::NodeKind::CrashSite: return LOCTEXT("KindCrashSite", "Crash site");
 		}
 		return FText();
 	}

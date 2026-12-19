@@ -9,6 +9,7 @@
 #include "Domain/ChartedTiles.h"
 #include "Domain/Node.h"
 #include "Domain/PinBoard.h"
+#include "Domain/Research.h"
 #include "Domain/SurveyGrid.h"
 #include "Domain/Sweep.h"
 
@@ -70,6 +71,11 @@ public:
 	// Keeps these nodes as seen, those that are nodes the survey knows. True when one was new.
 	bool SeeNodes(const std::vector<FieldSurveyor::Domain::NodeId>& Nodes);
 	bool HasSeen(const FieldSurveyor::Domain::NodeId& Node) const;
+
+	// The Field Survey research done in this save (UFSResearch).
+	FieldSurveyor::Domain::ResearchDone Research() const;
+	// Holds the research done to this, in place of the game's (a spec's); empty: the game's.
+	void UseResearch(std::optional<FieldSurveyor::Domain::ResearchDone> Done) { ResearchOverride = Done; }
 
 	FieldSurveyor::Domain::SurveyGrid Grid();
 	std::optional<FieldSurveyor::Domain::WorldPoint> Uplink() const;
@@ -172,6 +178,7 @@ private:
 
 	FieldSurveyor::Domain::PinBoard PinBoard;
 	std::optional<FieldSurveyor::Domain::ResourceSet> ScannableOverride;
+	std::optional<FieldSurveyor::Domain::ResearchDone> ResearchOverride;
 	std::vector<FieldSurveyor::Domain::Node> NodeCache;
 	bool bNodesRead = false;
 	TSet<FString> SeenLookup;

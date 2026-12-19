@@ -30,3 +30,12 @@ TEST_CASE("A player sees a Resource Well from near any of its satellites", "[Sig
     CHECK(IsInSight(well, {13000.0, 0.0}));
     CHECK_FALSE(IsInSight(well, {14001.0, 0.0}));
 }
+
+TEST_CASE("Finds are never seen by walking past: they show through research", "[Sighting]")
+{
+    Node slug = NodeAt({1000.0, 1000.0});
+    slug.Kind = NodeKind::PowerSlug;
+    CHECK_FALSE(IsInSight(slug, {1000.0, 1000.0}));
+    slug.Kind = NodeKind::CrashSite;
+    CHECK_FALSE(IsInSight(slug, {1000.0, 1000.0}));
+}

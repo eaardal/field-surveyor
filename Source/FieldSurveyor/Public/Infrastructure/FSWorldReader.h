@@ -7,6 +7,7 @@
 #include "Domain/Ids.h"
 #include "Domain/Node.h"
 #include "Domain/Purity.h"
+#include "Domain/Research.h"
 #include "Domain/WorldPoint.h"
 
 #include <optional>
@@ -39,9 +40,11 @@ public:
 
 	// What the player can sweep for (FieldSurveyor::Domain::ScannableResources): the Resource
 	// Scanner's list, Resource Wells once the pressurizer can be built, geysers once the
-	// Geothermal Generator can. Empty where the game cannot say (in the editor).
+	// Geothermal Generator can, and the finds whose research is done. Without the game's lists (in
+	// the editor), only the finds.
 	static FieldSurveyor::Domain::ResourceSet Scannable(UWorld* World,
-	                                                    const std::vector<FieldSurveyor::Domain::Node>& Nodes);
+	                                                    const std::vector<FieldSurveyor::Domain::Node>& Nodes,
+	                                                    const FieldSurveyor::Domain::ResearchDone& Research);
 
 	// A resource's id: its descriptor class's path.
 	static FieldSurveyor::Domain::ResourceId IdOf(const UClass* Resource);

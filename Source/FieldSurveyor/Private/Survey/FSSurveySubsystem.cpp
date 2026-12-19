@@ -280,7 +280,12 @@ Domain::ResourceSet AFSSurveySubsystem::Scannable()
 	{
 		return *ScannableOverride;
 	}
-	return FFSWorldReader::Scannable(GetWorld(), Nodes());
+	return FFSWorldReader::Scannable(GetWorld(), Nodes(), Research());
+}
+
+Domain::ResearchDone AFSSurveySubsystem::Research() const
+{
+	return ResearchOverride.value_or(Domain::ResearchDone());
 }
 
 std::vector<Domain::Sweep> AFSSurveySubsystem::Sweeps() const
@@ -296,6 +301,7 @@ std::vector<Domain::Sweep> AFSSurveySubsystem::Sweeps() const
 		}
 		Sweep.Origin = {Record.Origin.X, Record.Origin.Y};
 		Sweep.StartSeconds = Record.StartSeconds;
+		Sweep.BlipSeconds = Record.BlipSeconds;
 	}
 	return Sweeps;
 }
@@ -349,10 +355,7 @@ Application::SweepOutcome AFSSurveySubsystem::StartSweep(const Domain::ResourceS
 	if (Outcome.Started)
 	{
 		const double Now = NowSeconds();
-		mSweeps.RemoveAll([Now](const FFSSweepRecord& Record)
-		{
-			return Record.StartSeconds + Domain::Sweep::ArmTurnSeconds + Domain::Sweep::BlipSeconds <= Now;
-		});
+		mSweeps.RemoveAll([Now](const FFSSweepRecord& Record) { return Record.EndSeconds() <= Now; });
 		FFSSweepRecord& Record = mSweeps.AddDefaulted_GetRef();
 		for (const Domain::ResourceId& Resource : Outcome.Started->Resources)
 		{
@@ -360,6 +363,7 @@ Application::SweepOutcome AFSSurveySubsystem::StartSweep(const Domain::ResourceS
 		}
 		Record.Origin = FVector2D(Outcome.Started->Origin.X, Outcome.Started->Origin.Y);
 		Record.StartSeconds = Outcome.Started->StartSeconds;
+		Record.BlipSeconds = Outcome.Started->BlipSeconds;
 		Changed();
 	}
 	return Outcome;
@@ -447,10 +451,7 @@ void AFSSurveySubsystem::Tick5s()
 	// Settings changed in the Mods menu take effect within a few seconds.
 	ReadSettings();
 	const double Now = NowSeconds();
-	const int32 Removed = mSweeps.RemoveAll([Now](const FFSSweepRecord& Record)
-	{
-		return Record.StartSeconds + Domain::Sweep::ArmTurnSeconds + Domain::Sweep::BlipSeconds <= Now;
-	});
+	const int32 Removed = mSweeps.RemoveAll([Now](const FFSSweepRecord& Record) { return Record.EndSeconds() <= Now; });
 	if (Removed > 0)
 	{
 		Changed();

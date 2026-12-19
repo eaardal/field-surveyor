@@ -118,3 +118,45 @@ TEST_CASE("A claimed node shows for good, charted or not", "[MapVisibility]")
     CHECK(VisibilityOf(node, SmallGrid(), ChartedTopLeft(), {Iron}, {}, 0.0).Reason == MarkerReason::Claimed);
 }
 
+
+TEST_CASE("A find on a charted tile shows once its research makes it sweepable", "[MapVisibility]")
+{
+    const ResourceId somersloop{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"};
+    Node find = IronNodeAt({50.0, 50.0});
+    find.Resource = somersloop;
+    find.Kind = NodeKind::Somersloop;
+    CHECK_FALSE(VisibilityOf(find, SmallGrid(), ChartedTopLeft(), {Iron}, {}, 0.0).IsVisible());
+    CHECK(VisibilityOf(find, SmallGrid(), ChartedTopLeft(), {Iron, somersloop}, {}, 0.0).Reason == MarkerReason::Charted);
+}
+
+TEST_CASE("A find someone has picked up is gone from the map", "[MapVisibility]")
+{
+    const ResourceId slug{"/Game/FactoryGame/Resource/Environment/Crystal/Desc_Crystal.Desc_Crystal_C"};
+    Node find = IronNodeAt({50.0, 50.0});
+    find.Resource = slug;
+    find.Kind = NodeKind::PowerSlug;
+    find.Claimed = true;
+    const std::vector<Sweep> sweeps{Sweep{.Resources = {slug}, .Origin = {50.0, 50.0}, .StartSeconds = 0.0}};
+    CHECK(VisibilityOf(find, SmallGrid(), ChartedTopLeft(), {slug}, sweeps, 1.0).Reason == MarkerReason::Hidden);
+}
+
+TEST_CASE("A looted crash site stays on the map, as a claimed node does", "[MapVisibility]")
+{
+    const ResourceId hardDrive{"/Game/FactoryGame/Resource/Environment/CrashSites/Desc_HardDrive.Desc_HardDrive_C"};
+    Node site = IronNodeAt({550.0, 550.0});
+    site.Resource = hardDrive;
+    site.Kind = NodeKind::CrashSite;
+    site.Claimed = true;
+    CHECK(VisibilityOf(site, SmallGrid(), {}, {hardDrive}, {}, 0.0).Reason == MarkerReason::Claimed);
+}
+
+TEST_CASE("Blips last as long as their sweep says", "[MapVisibility]")
+{
+    Sweep sweep = IronSweep();
+    sweep.BlipSeconds = Sweep::PhosphorBlipSeconds;
+    const std::vector<Sweep> sweeps{sweep};
+    // Due east of the centre, so lit at 2.5 s.
+    const Node node = IronNodeAt({550.0, 300.0});
+    CHECK(VisibilityOf(node, SmallGrid(), {}, {Iron}, sweeps, 100.0).Reason == MarkerReason::Blip);
+    CHECK_FALSE(VisibilityOf(node, SmallGrid(), {}, {Iron}, sweeps, 123.0).IsVisible());
+}

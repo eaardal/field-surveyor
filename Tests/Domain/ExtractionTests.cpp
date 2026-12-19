@@ -101,3 +101,62 @@ TEST_CASE("A node without a fitting extractor has an empty table", "[Extraction]
 {
     CHECK(ExtractionTable(NodeOf(NodeKind::Geyser, Purity::Normal), false, {}, PurityMultipliers{}).empty());
 }
+
+TEST_CASE("A miner's output now follows its clock speed and the node's purity", "[Extraction]")
+{
+    const ExtractorReading reading{.Building = "Miner Mk.2", .Clock = 1.5, .PowerShards = 1};
+    const std::optional<Output> now =
+        OutputNow(NodeOf(NodeKind::ResourceNode, Purity::Pure), false, reading, Extractors, PurityMultipliers{});
+    REQUIRE(now.has_value());
+    CHECK(now->Unit == YieldUnit::ItemsPerMinute);
+    CHECK_THAT(now->Rate.Low, WithinAbs(360.0, 1e-9));
+    CHECK_THAT(now->Rate.High, WithinAbs(360.0, 1e-9));
+}
+
+TEST_CASE("Somersloops multiply a building's output by its production boost", "[Extraction]")
+{
+    const ExtractorReading reading{.Building = "Miner Mk.1", .Clock = 1.0, .Somersloops = 1, .TakesSomersloops = true,
+                                   .ProductionBoost = 2.0};
+    const std::optional<Output> now =
+        OutputNow(NodeOf(NodeKind::ResourceNode, Purity::Normal), false, reading, Extractors, PurityMultipliers{});
+    REQUIRE(now.has_value());
+    CHECK_THAT(now->Rate.Low, WithinAbs(120.0, 1e-9));
+}
+
+TEST_CASE("A Resource Well's output adds up its claimed satellites at the pressurizer's clock", "[Extraction]")
+{
+    Node well = NodeOf(NodeKind::ResourceWell, Purity::Normal);
+    well.Satellites = {
+        WellSatellite{.Id = NodeId{"a"}, .Purity = Purity::Impure, .Claimed = true},
+        WellSatellite{.Id = NodeId{"b"}, .Purity = Purity::Pure, .Claimed = true},
+        WellSatellite{.Id = NodeId{"c"}, .Purity = Purity::Pure, .Claimed = false},
+    };
+    const ExtractorReading reading{.Building = "Resource Well Pressurizer", .Clock = 2.0, .SatelliteExtractors = 2};
+    const std::optional<Output> now = OutputNow(well, true, reading, Extractors, PurityMultipliers{});
+    REQUIRE(now.has_value());
+    CHECK(now->Unit == YieldUnit::CubicMetresPerMinute);
+    CHECK_THAT(now->Rate.Low, WithinAbs((30.0 + 120.0) * 2.0, 1e-9));
+}
+
+TEST_CASE("A geothermal generator's output swings with the geyser, whatever its clock", "[Extraction]")
+{
+    const ExtractorReading reading{.Building = "Geothermal Generator"};
+    const std::optional<Output> now =
+        OutputNow(NodeOf(NodeKind::Geyser, Purity::Pure), false, reading, Extractors, PurityMultipliers{});
+    REQUIRE(now.has_value());
+    CHECK(now->Unit == YieldUnit::Megawatts);
+    CHECK_THAT(now->Rate.Low, WithinAbs(200.0, 1e-9));
+    CHECK_THAT(now->Rate.High, WithinAbs(600.0, 1e-9));
+}
+
+TEST_CASE("A building the game does not list gives no output", "[Extraction]")
+{
+    const ExtractorReading reading{.Building = "Modded Drill"};
+    CHECK_FALSE(OutputNow(NodeOf(NodeKind::ResourceNode, Purity::Pure), false, reading, Extractors, PurityMultipliers{})
+                    .has_value());
+}
+
+TEST_CASE("Finds list no buildings", "[Extraction]")
+{
+    CHECK(ExtractionTable(NodeOf(NodeKind::CrashSite, Purity::Normal), false, Extractors, PurityMultipliers{}).empty());
+}
