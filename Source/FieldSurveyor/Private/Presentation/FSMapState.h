@@ -51,6 +51,8 @@ public:
 	// Whether the resource is one of the finds' (a Power Slug, a Somersloop, a Mercer Sphere, a
 	// crash site's Hard Drive), which the lists show apart.
 	bool IsFind(const FieldSurveyor::Domain::ResourceId& Resource) const { return FindResources.contains(Resource); }
+	// What the player can scan for, of one group: the collectibles (the finds'), or the resources.
+	FieldSurveyor::Domain::ResourceSet ScannableOf(bool bCollectibles) const;
 
 	// The tile's reveal while it runs: it was charted while this screen looked (Domain::TileReveals).
 	std::optional<FieldSurveyor::Domain::ChartReveal> RevealOf(FieldSurveyor::Domain::Tile Tile) const

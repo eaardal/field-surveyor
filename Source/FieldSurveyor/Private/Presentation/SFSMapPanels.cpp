@@ -71,22 +71,101 @@ namespace
 	}
 }
 
+namespace
+{
+	// Shows or hides a group's resources on the map, leaving the rest as they are.
+	void ShowOnMap(FFSMapState& State, const Domain::ResourceSet& Group, bool bShow)
+	{
+		for (const Domain::ResourceId& Resource : Group)
+		{
+			if (bShow)
+			{
+				State.Filter.Hidden.erase(Resource);
+			}
+			else
+			{
+				State.Filter.Hidden.insert(Resource);
+			}
+		}
+	}
+
+	// Ticks or unticks a group's resources to sweep for, leaving the rest as they are.
+	void ChooseToSweep(FFSMapState& State, const Domain::ResourceSet& Group, bool bChoose)
+	{
+		for (const Domain::ResourceId& Resource : Group)
+		{
+			if (bChoose)
+			{
+				State.SweepChoice.insert(Resource);
+			}
+			else
+			{
+				State.SweepChoice.erase(Resource);
+			}
+		}
+	}
+}
+
 // --- SFSResourceList
 
 void SFSResourceList::Construct(const FArguments& InArgs)
 {
 	State = InArgs._State;
+	bCollectibles = InArgs._bCollectibles;
 	MakeRow = InArgs._MakeRow;
+	const TSharedPtr<FFSMapState> Shared = State;
+	const bool bGroup = bCollectibles;
+	const FOnSelect OnSelectAll = InArgs._OnSelectAll;
+	const FOnSelect OnUnselectAll = InArgs._OnUnselectAll;
+	auto Act = [Shared, bGroup](const FOnSelect& Event)
+	{
+		return [Shared, bGroup, Event]()
+		{
+			if (Shared)
+			{
+				Event.ExecuteIfBound(Shared->ScannableOf(bGroup));
+			}
+		};
+	};
+	TSharedRef<SHorizontalBox> Heading = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+		[
+			FSUi::Heading(bCollectibles ? LOCTEXT("Collectibles", "COLLECTIBLES") : LOCTEXT("Resources", "RESOURCES"))
+		];
+	if (InArgs._HeadingExtra)
+	{
+		Heading->AddSlot().AutoWidth().VAlign(VAlign_Center)
+		[
+			InArgs._HeadingExtra.ToSharedRef()
+		];
+	}
 	ChildSlot
 	[
-		SAssignNew(Rows, SVerticalBox)
+		SNew(SVerticalBox)
+		// The collectibles, once there are any.
+		.Visibility_Lambda([this]()
+		{
+			return bCollectibles && Listed.empty() ? EVisibility::Collapsed : EVisibility::Visible;
+		})
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
+		[
+			Heading
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+		[
+			FSUi::SelectAllRow(Act(OnSelectAll), Act(OnUnselectAll))
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SAssignNew(Rows, SVerticalBox)
+		]
 	];
 	Rebuild();
 }
 
 void SFSResourceList::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
-	if (State && (!bListed || State->Scannable != Listed))
+	if (State && (!bListed || State->ScannableOf(bCollectibles) != Listed))
 	{
 		Rebuild();
 	}
@@ -99,7 +178,7 @@ void SFSResourceList::Rebuild()
 	{
 		return;
 	}
-	Listed = State->Scannable;
+	Listed = State->ScannableOf(bCollectibles);
 	bListed = true;
 	if (Listed.empty())
 	{
@@ -113,28 +192,7 @@ void SFSResourceList::Rebuild()
 	{
 		return;
 	}
-	// The resources, then the finds under a heading of their own.
-	TArray<Domain::ResourceId> Finds;
 	for (const Domain::ResourceId& Resource : FSResourceInfo::SortedByName(Listed))
-	{
-		if (State->IsFind(Resource))
-		{
-			Finds.Add(Resource);
-			continue;
-		}
-		Rows->AddSlot().AutoHeight().Padding(0.f, 1.f)
-		[
-			MakeRow.Execute(Resource)
-		];
-	}
-	if (Finds.Num() > 0)
-	{
-		Rows->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 3.f)
-		[
-			FSUi::Heading(LOCTEXT("Finds", "FINDS"))
-		];
-	}
-	for (const Domain::ResourceId& Resource : Finds)
 	{
 		Rows->AddSlot().AutoHeight().Padding(0.f, 1.f)
 		[
@@ -172,35 +230,34 @@ void SFSMapFilterPanel::Construct(const FArguments& InArgs)
 				             [Shared](bool bOn) { Shared->Filter.ShowClaimed = bOn; })
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 4.f)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)
-			[
-				FSUi::Heading(LOCTEXT("Resources", "RESOURCES"))
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				PurityColumnToggle(Shared, Domain::Purity::Impure, LOCTEXT("ImpureShort", "I"), FSUiStyle::Impure)
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				PurityColumnToggle(Shared, Domain::Purity::Normal, LOCTEXT("NormalShort", "N"), FSUiStyle::Normal)
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				PurityColumnToggle(Shared, Domain::Purity::Pure, LOCTEXT("PureShort", "P"), FSUiStyle::Pure)
-			]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
-		[
-			FSUi::SelectAllRow([Shared]() { Shared->Filter.Hidden.clear(); },
-			                   [Shared]() { Shared->Filter.Hidden = Shared->Scannable; })
-		]
-		+ SVerticalBox::Slot().AutoHeight()
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 0.f)
 		[
 			SNew(SFSResourceList)
 			.State(State)
+			.HeadingExtra(SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					PurityColumnToggle(Shared, Domain::Purity::Impure, LOCTEXT("ImpureShort", "I"), FSUiStyle::Impure)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					PurityColumnToggle(Shared, Domain::Purity::Normal, LOCTEXT("NormalShort", "N"), FSUiStyle::Normal)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					PurityColumnToggle(Shared, Domain::Purity::Pure, LOCTEXT("PureShort", "P"), FSUiStyle::Pure)
+				])
+			.OnSelectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ShowOnMap(*Shared, Group, true); })
+			.OnUnselectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ShowOnMap(*Shared, Group, false); })
+			.MakeRow(SFSResourceList::FMakeRow::CreateSP(this, &SFSMapFilterPanel::MakeRow))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
+		[
+			SNew(SFSResourceList)
+			.State(State)
+			.bCollectibles(true)
+			.OnSelectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ShowOnMap(*Shared, Group, true); })
+			.OnUnselectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ShowOnMap(*Shared, Group, false); })
 			.MakeRow(SFSResourceList::FMakeRow::CreateSP(this, &SFSMapFilterPanel::MakeRow))
 		]
 	];
@@ -544,15 +601,21 @@ void SFSSweepPanel::Construct(const FArguments& InArgs)
 		[
 			FSUi::Heading(LOCTEXT("SweepHeading", "SWEEP FOR"))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 6.f)
-		[
-			FSUi::SelectAllRow([Shared]() { Shared->SweepChoice = Shared->Scannable; },
-			                   [Shared]() { Shared->SweepChoice.clear(); })
-		]
-		+ SVerticalBox::Slot().AutoHeight()
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
 		[
 			SNew(SFSResourceList)
 			.State(State)
+			.OnSelectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ChooseToSweep(*Shared, Group, true); })
+			.OnUnselectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ChooseToSweep(*Shared, Group, false); })
+			.MakeRow(SFSResourceList::FMakeRow::CreateSP(this, &SFSSweepPanel::MakeRow))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
+		[
+			SNew(SFSResourceList)
+			.State(State)
+			.bCollectibles(true)
+			.OnSelectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ChooseToSweep(*Shared, Group, true); })
+			.OnUnselectAll_Lambda([Shared](const Domain::ResourceSet& Group) { ChooseToSweep(*Shared, Group, false); })
 			.MakeRow(SFSResourceList::FMakeRow::CreateSP(this, &SFSSweepPanel::MakeRow))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)

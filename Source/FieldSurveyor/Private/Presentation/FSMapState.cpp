@@ -124,6 +124,19 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 	Counts = Domain::CountShown(Nodes, Visibility, Filter, Domain::PinBoard());
 }
 
+Domain::ResourceSet FFSMapState::ScannableOf(bool bCollectibles) const
+{
+	Domain::ResourceSet Group;
+	for (const Domain::ResourceId& Resource : Scannable)
+	{
+		if (IsFind(Resource) == bCollectibles)
+		{
+			Group.insert(Resource);
+		}
+	}
+	return Group;
+}
+
 void FFSMapState::CentreOnPlayer(double Zoom, bool bHeadingUp)
 {
 	if (Player && Grid)

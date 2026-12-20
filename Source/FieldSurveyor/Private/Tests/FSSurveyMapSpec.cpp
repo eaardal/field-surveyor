@@ -209,6 +209,21 @@ void FFSSurveyMapSpec::Define()
 			}
 		});
 
+		It("lists the collectibles apart from the resources", [this]()
+		{
+			FFSFind Sloop;
+			Sloop.Node.Id = Domain::NodeId{"sloop"};
+			Sloop.Node.Kind = Domain::NodeKind::Somersloop;
+			Sloop.Node.Resource = Domain::ResourceId{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"};
+			Survey->UseFinds(std::vector<FFSFind>{Sloop});
+			Survey->UseScannable(Domain::ResourceSet{MappedIron, Sloop.Node.Resource});
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
+			const TSharedPtr<FFSMapState> State = Screen->MapState();
+			Screen->Map()->Refresh(1.f);
+			TestTrue(TEXT("the resources"), State->ScannableOf(false) == Domain::ResourceSet{MappedIron});
+			TestTrue(TEXT("the collectibles"), State->ScannableOf(true) == Domain::ResourceSet{Sloop.Node.Resource});
+		});
+
 		It("draws in a tile charted while it is open, and shows those charted before as they are", [this]()
 		{
 			FFSSpecPurse Payer;

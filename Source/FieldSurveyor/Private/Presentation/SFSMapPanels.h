@@ -11,15 +11,24 @@ class FFSMapState;
 class SFSPaymentDialog;
 class SVerticalBox;
 
-// A list with a row per resource the player can scan for, rebuilt when that list changes (as
-// research comes in). The row maker draws each row.
+// One group of what the player can scan for, rebuilt when that changes (as research comes in): the
+// resources, or the collectibles (the finds: Power Slugs, Somersloops, Mercer Spheres, crash
+// sites). Its heading, with its own Select all and Unselect all, and a row each, which the row
+// maker draws. The collectibles show only once there are any.
 class SFSResourceList : public SCompoundWidget
 {
 public:
 	DECLARE_DELEGATE_RetVal_OneParam(TSharedRef<SWidget>, FMakeRow, const FieldSurveyor::Domain::ResourceId&);
+	DECLARE_DELEGATE_OneParam(FOnSelect, const FieldSurveyor::Domain::ResourceSet&);
 
-	SLATE_BEGIN_ARGS(SFSResourceList) {}
+	SLATE_BEGIN_ARGS(SFSResourceList) : _bCollectibles(false) {}
 		SLATE_ARGUMENT(TSharedPtr<FFSMapState>, State)
+		SLATE_ARGUMENT(bool, bCollectibles)
+		// At the right of the heading (the map filter's purity toggles).
+		SLATE_ARGUMENT(TSharedPtr<SWidget>, HeadingExtra)
+		// With what the group lists.
+		SLATE_EVENT(FOnSelect, OnSelectAll)
+		SLATE_EVENT(FOnSelect, OnUnselectAll)
 		SLATE_EVENT(FMakeRow, MakeRow)
 	SLATE_END_ARGS()
 
@@ -30,6 +39,7 @@ private:
 	void Rebuild();
 
 	TSharedPtr<FFSMapState> State;
+	bool bCollectibles = false;
 	FMakeRow MakeRow;
 	TSharedPtr<SVerticalBox> Rows;
 	FieldSurveyor::Domain::ResourceSet Listed;

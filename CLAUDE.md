@@ -4,7 +4,8 @@ Field Surveyor (mod reference `FieldSurveyor`) adds a Survey Station: a radar ca
 Space Elevator to sweep the whole planet for resource nodes. The world map is split into a 6x6 grid
 of tiles that players chart for FICSIT Coupons. A Survey Tablet shows the charted map in the hand.
 The MAM's Field Survey tree (opened by the Field Research milestone) adds nine research items:
-sweeps for finds (Power Slugs, crash sites, Mercer Spheres, Somersloops), Extractor Telemetry
+sweeps for finds (Power Slugs, crash sites, Mercer Spheres, Somersloops; "collectibles" on the
+screens, beside the "resources"), Extractor Telemetry
 (the building on a claimed node, its clock, shards and output), longer blips, cheaper upkeep, and
 Remote Sweep (sweeps from the tablet, through the nearest station that can).
 The link with Field Architect (pinning real nodes to a Flowsheet's Source nodes) is gone from the
