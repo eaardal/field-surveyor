@@ -7,6 +7,11 @@ namespace FieldSurveyor::Domain
     MarkerVisibility VisibilityOf(const Node& node, const SurveyGrid& grid, const ChartedTiles& charted,
         const ResourceSet& scannable, std::span<const Sweep> sweeps, double nowSeconds)
     {
+        // A find is nothing to the map before its research, looted or seen.
+        if (IsFind(node.Kind) && !scannable.contains(node.Resource))
+        {
+            return MarkerVisibility{};
+        }
         if (node.Claimed)
         {
             return IsPickup(node.Kind) ? MarkerVisibility{}

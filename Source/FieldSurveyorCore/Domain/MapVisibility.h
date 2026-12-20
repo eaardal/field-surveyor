@@ -40,7 +40,7 @@ namespace FieldSurveyor::Domain
     // node of every resource the player can scan for, so nodes of a resource researched later
     // appear by themselves. Anywhere else, a node shows only as a blip of a sweep for its
     // resource; of overlapping sweeps, the brightest blip counts. Finds show the same way, once their
-    // research makes them scannable.
+    // research makes them scannable; before that not at all, looted crash sites included.
     FS_CORE_API MarkerVisibility VisibilityOf(const Node& node, const SurveyGrid& grid, const ChartedTiles& charted,
         const ResourceSet& scannable, std::span<const Sweep> sweeps, double nowSeconds);
 }

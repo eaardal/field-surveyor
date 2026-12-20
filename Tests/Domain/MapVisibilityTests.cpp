@@ -140,7 +140,7 @@ TEST_CASE("A find someone has picked up is gone from the map", "[MapVisibility]"
     CHECK(VisibilityOf(find, SmallGrid(), ChartedTopLeft(), {slug}, sweeps, 1.0).Reason == MarkerReason::Hidden);
 }
 
-TEST_CASE("A looted crash site stays on the map, as a claimed node does", "[MapVisibility]")
+TEST_CASE("A looted crash site stays on the map, as a claimed node does, once its research is done", "[MapVisibility]")
 {
     const ResourceId hardDrive{"/Game/FactoryGame/Resource/Environment/CrashSites/Desc_HardDrive.Desc_HardDrive_C"};
     Node site = IronNodeAt({550.0, 550.0});
@@ -148,6 +148,20 @@ TEST_CASE("A looted crash site stays on the map, as a claimed node does", "[MapV
     site.Kind = NodeKind::CrashSite;
     site.Claimed = true;
     CHECK(VisibilityOf(site, SmallGrid(), {}, {hardDrive}, {}, 0.0).Reason == MarkerReason::Claimed);
+    // Before Crash Site Triangulation, not even the looted ones show, charted or not.
+    CHECK_FALSE(VisibilityOf(site, SmallGrid(), {}, {Iron}, {}, 0.0).IsVisible());
+    CHECK_FALSE(VisibilityOf(site, SmallGrid(), ChartedTiles::FromMask(~0ULL), {Iron}, {}, 0.0).IsVisible());
+}
+
+TEST_CASE("A find a player has seen shows only once its research is done", "[MapVisibility]")
+{
+    const ResourceId somersloop{"/Game/FactoryGame/Prototype/WAT/Desc_WAT1.Desc_WAT1_C"};
+    Node find = IronNodeAt({550.0, 550.0});
+    find.Resource = somersloop;
+    find.Kind = NodeKind::Somersloop;
+    find.Seen = true;
+    CHECK_FALSE(VisibilityOf(find, SmallGrid(), {}, {Iron}, {}, 0.0).IsVisible());
+    CHECK(VisibilityOf(find, SmallGrid(), {}, {somersloop}, {}, 0.0).Reason == MarkerReason::Seen);
 }
 
 TEST_CASE("Blips last as long as their sweep says", "[MapVisibility]")
