@@ -4,6 +4,8 @@
 
 #include "Buildables/FGBuildableSpaceElevator.h"
 #include "Engine/World.h"
+#include "FGScannableSubsystem.h"
+#include "FGWorldScannableData.h"
 #include "Infrastructure/FSWorldReader.h"
 #include "Misc/AutomationTest.h"
 #include "Resources/FGResourceNode.h"
@@ -239,6 +241,26 @@ void FFSSurveySubsystemSpec::Define()
 		Client->OnRep_FindStates();
 		const std::vector<Domain::Node>& Finds = Client->Finds();
 		TestTrue(TEXT("as the server has them"), !Finds[0].Claimed && Finds[1].Claimed && Finds[2].Claimed);
+	});
+
+	It("reads the finds again until the game has filled its lists, then keeps them", [this]()
+	{
+		// The tablet's screen, in hand as a save loads, asks during the map's BeginPlay: before
+		// the game's scannable data generator has filled the lists.
+		AFGScannableSubsystem* Scannables = World->SpawnActor<AFGScannableSubsystem>();
+		if (!TestNotNull(TEXT("the game's scannable subsystem"), Scannables))
+		{
+			return;
+		}
+		TestEqual(TEXT("none while the lists are empty"), static_cast<int32>(Survey->Finds().size()), 0);
+		FWorldScannableData Sloop;
+		Sloop.ActorClass = LoadClass<AActor>(nullptr, TEXT("/Game/FactoryGame/Prototype/WAT/BP_WAT1.BP_WAT1_C"));
+		Sloop.ActorGuid = FGuid::NewGuid();
+		Sloop.Actor = TSoftObjectPtr<AActor>(FSoftObjectPath(TEXT("/Game/Map.Map:PersistentLevel.BP_WAT1_1")));
+		Scannables->mAvailableItemPickups = {Sloop};
+		TestEqual(TEXT("read once they are filled"), static_cast<int32>(Survey->Finds().size()), 1);
+		Scannables->mAvailableItemPickups.Reset();
+		TestEqual(TEXT("then kept"), static_cast<int32>(Survey->Finds().size()), 1);
 	});
 
 	It("sweeps for a find once its research is bought", [this]()

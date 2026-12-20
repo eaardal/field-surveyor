@@ -69,6 +69,11 @@ public:
 	static std::vector<bool> Taken(const UWorld* World, const std::vector<FFSFind>& Finds);
 	// The find an entry of the game's lists is; empty for a pickup that is none.
 	static std::optional<FFSFind> FindOf(const FWorldScannableData& Entry, bool bCrashSite);
+	// How many pickups and drop pods the game's lists hold. None until the map's BeginPlay, when
+	// its scannable data generator fills them; a read before that finds no finds.
+	static int32 ScannableCount(const UWorld* World);
+	// For the game's log: the pickups' classes, the most common first, with how many of each.
+	static FString PickupClassesText(const UWorld* World, int32 Most);
 
 	// Every miner, oil extractor, pressurizer and geothermal generator on a node, in node id order:
 	// its class, clock, Power Shards and Somersloops. A Resource Well's under its core, with the

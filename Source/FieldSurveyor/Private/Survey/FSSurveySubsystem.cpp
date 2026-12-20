@@ -177,8 +177,11 @@ void AFSSurveySubsystem::ReadFinds()
 	{
 		return;
 	}
-	bFindsRead = true;
-	// The lists are cooked with the map, so they are read once; only what is taken changes.
+	// The game fills its lists in the map's BeginPlay, and a screen (the tablet's, in hand as the
+	// save loads) may ask during it: read again until they are filled. They are cooked with the
+	// map, so after that only what is taken changes.
+	const int32 Listed = FindsOverride ? 0 : FFSWorldReader::ScannableCount(GetWorld());
+	bFindsRead = FindsOverride.has_value() || Listed > 0;
 	FindSources = FindsOverride ? *FindsOverride : FFSWorldReader::Finds(GetWorld());
 	FindCache.clear();
 	FindCache.reserve(FindSources.size());
@@ -189,6 +192,24 @@ void AFSSurveySubsystem::ReadFinds()
 	if (!HasAuthority())
 	{
 		ApplyFindStates();
+	}
+	if (Listed > 0)
+	{
+		auto Of = [this](Domain::NodeKind Kind)
+		{
+			return static_cast<int32>(std::ranges::count(FindCache, Kind, &Domain::Node::Kind));
+		};
+		const auto Taken = std::ranges::count(FindCache, true, &Domain::Node::Claimed);
+		UE_LOG(LogFieldSurveyor, Log,
+		       TEXT("Field Surveyor: %d finds of the game's %d pickups and drop pods: %d Power Slugs, %d Somersloops, "
+		            "%d Mercer Spheres, %d crash sites; %d taken"),
+		       static_cast<int32>(FindCache.size()), Listed, Of(Domain::NodeKind::PowerSlug), Of(Domain::NodeKind::Somersloop),
+		       Of(Domain::NodeKind::MercerSphere), Of(Domain::NodeKind::CrashSite), static_cast<int32>(Taken));
+		if (FindSources.empty())
+		{
+			UE_LOG(LogFieldSurveyor, Warning, TEXT("Field Surveyor: no pickup is a find; the pickups' classes: %s"),
+			       *FFSWorldReader::PickupClassesText(GetWorld(), 12));
+		}
 	}
 }
 
@@ -475,6 +496,19 @@ Domain::ResearchDone AFSSurveySubsystem::Research() const
 	}
 	bResearchRead = true;
 	ResearchReadAt = Now;
+	if (ResearchCache != ResearchLogged)
+	{
+		ResearchLogged = ResearchCache;
+		TArray<FString> Names;
+		for (const Domain::Research Each : Domain::AllResearch)
+		{
+			if (ResearchCache.Has(Each))
+			{
+				Names.Add(UFSResearch::NameOf(Each).ToString());
+			}
+		}
+		UE_LOG(LogFieldSurveyor, Log, TEXT("Field Surveyor: research bought: %s"), *FString::Join(Names, TEXT(", ")));
+	}
 	return ResearchCache;
 }
 

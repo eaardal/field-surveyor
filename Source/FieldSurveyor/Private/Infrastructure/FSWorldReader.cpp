@@ -239,6 +239,37 @@ std::vector<bool> FFSWorldReader::Taken(const UWorld* World, const std::vector<F
 	return Gone;
 }
 
+int32 FFSWorldReader::ScannableCount(const UWorld* World)
+{
+	const AFGScannableSubsystem* Scannables = World ? ScannablesOf(World) : nullptr;
+	return Scannables ? Scannables->GetAvailableItemPickups().Num() + Scannables->GetAvailableDropPods().Num() : 0;
+}
+
+FString FFSWorldReader::PickupClassesText(const UWorld* World, int32 Most)
+{
+	const AFGScannableSubsystem* Scannables = World ? ScannablesOf(World) : nullptr;
+	if (!Scannables)
+	{
+		return FString();
+	}
+	TMap<FName, int32> Counts;
+	for (const FWorldScannableData& Entry : Scannables->GetAvailableItemPickups())
+	{
+		++Counts.FindOrAdd(Entry.ActorClass ? Entry.ActorClass->GetFName() : FName(TEXT("None")));
+	}
+	Counts.ValueSort([](int32 A, int32 B) { return A > B; });
+	TArray<FString> Parts;
+	for (const TPair<FName, int32>& Each : Counts)
+	{
+		if (Parts.Num() >= Most)
+		{
+			break;
+		}
+		Parts.Add(FString::Printf(TEXT("%s %d"), *Each.Key.ToString(), Each.Value));
+	}
+	return FString::Join(Parts, TEXT(", "));
+}
+
 std::optional<Domain::WorldPoint> FFSWorldReader::Uplink(const UWorld* World)
 {
 	if (!World)

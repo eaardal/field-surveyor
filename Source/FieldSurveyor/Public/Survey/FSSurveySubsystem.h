@@ -167,7 +167,7 @@ private:
 	void PublishNodeStates();
 	// On a client: the server's claimed and seen states over the nodes read here.
 	void ApplyNodeStates();
-	// Reads the finds, if not yet read.
+	// Reads the finds, until the game's lists have been filled.
 	void ReadFinds();
 	// On a client: the server's taken states over the finds read here.
 	void ApplyFindStates();
@@ -221,6 +221,8 @@ private:
 	mutable FieldSurveyor::Domain::ResearchDone ResearchCache;
 	mutable double ResearchReadAt = 0.0;
 	mutable bool bResearchRead = false;
+	// What the game's log last said was bought.
+	mutable FieldSurveyor::Domain::ResearchDone ResearchLogged;
 	std::vector<FieldSurveyor::Domain::Node> NodeCache;
 	bool bNodesRead = false;
 	// The finds' nodes, and how the server tells each is taken, one for one.
