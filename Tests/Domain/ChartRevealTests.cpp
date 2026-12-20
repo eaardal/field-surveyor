@@ -91,6 +91,21 @@ TEST_CASE("A screen reveals a tile charted while it looks, from when it saw it c
     CHECK_FALSE(reveals.Of(next, 20.0).has_value());
 }
 
+TEST_CASE("A screen shows tiles that arrive charted together as they are: the survey arriving, not a charting", "[ChartReveal]")
+{
+    // A client's screen opened before the server's survey reached it.
+    TileReveals reveals;
+    reveals.Update(ChartedTiles::FromMask(0), 5.0);
+    reveals.Update(ChartedTiles::FromMask(0b111), 6.0);
+    for (int index = 0; index < 3; ++index)
+    {
+        CHECK_FALSE(reveals.Of(*Tile::FromIndex(index), 6.0).has_value());
+    }
+    // A tile charted after that is drawn in.
+    reveals.Update(ChartedTiles::FromMask(0b1111), 7.0);
+    CHECK(reveals.Of(*Tile::FromIndex(3), 7.0).has_value());
+}
+
 TEST_CASE("A screen forgets a reveal whose tile is no longer charted", "[ChartReveal]")
 {
     const Tile next = *Tile::FromIndex(1);

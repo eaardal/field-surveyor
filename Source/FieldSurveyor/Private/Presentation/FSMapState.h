@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+#include "Domain/ChartReveal.h"
 #include "Domain/ChartedTiles.h"
 #include "Domain/Extraction.h"
 #include "Domain/MapFilter.h"
@@ -50,6 +51,12 @@ public:
 	// Whether the resource is one of the finds' (a Power Slug, a Somersloop, a Mercer Sphere, a
 	// crash site's Hard Drive), which the lists show apart.
 	bool IsFind(const FieldSurveyor::Domain::ResourceId& Resource) const { return FindResources.contains(Resource); }
+
+	// The tile's reveal while it runs: it was charted while this screen looked (Domain::TileReveals).
+	std::optional<FieldSurveyor::Domain::ChartReveal> RevealOf(FieldSurveyor::Domain::Tile Tile) const
+	{
+		return Reveals.Of(Tile, ScreenSeconds);
+	}
 
 	// The fog over the uncharted tile: the game's own map, as far as the player has uncovered it.
 	// None while the game has no fog of war (in the editor).
@@ -100,6 +107,10 @@ public:
 
 private:
 	void ReadRevealedMap(UWorld* World);
+
+	FieldSurveyor::Domain::TileReveals Reveals;
+	// This screen's own clock, which the reveals run by: the time it has refreshed for.
+	double ScreenSeconds = 0.0;
 
 	FFSRevealedMapImage Revealed;
 	bool bHasRevealed = false;

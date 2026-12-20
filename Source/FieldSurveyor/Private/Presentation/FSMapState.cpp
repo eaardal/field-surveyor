@@ -97,6 +97,8 @@ void FFSMapState::Refresh(const UObject* WorldContext, float DeltaSeconds)
 
 	NowSeconds = Survey->NowSeconds();
 	Charted = Survey->Charted();
+	ScreenSeconds += DeltaSeconds;
+	Reveals.Update(Charted, ScreenSeconds);
 	bRemoteSweep = Survey->Research().Has(Domain::Research::RemoteSweep);
 	bSweepsShown = bShowSweeps || bRemoteSweep;
 	Sweeps = bSweepsShown ? Survey->Sweeps() : std::vector<Domain::Sweep>{};

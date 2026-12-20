@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Widgets/SLeafWidget.h"
 
+#include "Domain/ChartReveal.h"
 #include "Domain/Node.h"
 #include "Domain/Route.h"
 
@@ -11,7 +12,7 @@
 class FFSMapState;
 
 // The Survey Map: the world map under the 6 x 6 grid, charted tiles showing the game's map image
-// and uncharted ones a dark grid, node markers, the sweep arms, the Space Elevator, the stations,
+// and uncharted ones a dark grid (a tile charted while it looks drawn in by a CRT's beam), node markers, the sweep arms, the Space Elevator, the stations,
 // the player, and a Survey Tablet's route. The wheel zooms, a drag pans, a click selects a marker
 // or a tile; a marker under the cursor shows its tooltip (SFSNodeTooltip). On a tablet a click
 // places a waypoint instead, and a right-click on one removes it.
@@ -72,6 +73,10 @@ public:
 
 private:
 	void PaintTiles(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
+	// A tile charted while the screen looks, over the tile as it was: the outline flickering, the
+	// beam drawing the charted map in, the fresh picture's glow (Domain::ChartReveal).
+	void PaintReveal(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer, FieldSurveyor::Domain::Tile Tile,
+	                 const FieldSurveyor::Domain::ChartReveal& Reveal, const FLinearColor& ChartedTint) const;
 	void PaintSweeps(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
 	void PaintMarkers(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
 	void PaintRoute(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;

@@ -23,6 +23,17 @@ namespace
 	// A claimed node is taken: its marker shows muted, with a check.
 	constexpr float ClaimedOpacity = 0.45f;
 	constexpr float CheckBadgeShare = 0.55f; // of the marker's size
+	// A tile charted while the screen looks (Domain::ChartReveal): its raster lines, how far up the
+	// tile the beam's trail reaches, how strongly the dark tile flashes as the tube warms and the
+	// fresh picture glows, and a node's ping as the beam passes it.
+	constexpr int32 RevealRasterLines = 18;
+	constexpr float RevealRasterOpacity = 0.4f;
+	constexpr int32 RevealTrailLines = 12;
+	constexpr double RevealTrailShare = 0.14;
+	constexpr float RevealWarmFlash = 0.1f;
+	constexpr float RevealGlowOpacity = 0.22f;
+	constexpr double PingSeconds = 0.6;
+	constexpr float PingGrowth = 28.f; // pixels, across
 	// The route: dots this long (and the gaps between them), the legs past the next one dimmer, and
 	// a spot's ring.
 	constexpr float RouteDash = 5.f;
@@ -157,11 +168,11 @@ int32 SFSSurveyMap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 		return LayerId + 1;
 	}
 	PaintTiles(AllottedGeometry, OutDrawElements, LayerId + 1);
-	PaintSweeps(AllottedGeometry, OutDrawElements, LayerId + 5);
-	PaintMarkers(AllottedGeometry, OutDrawElements, LayerId + 6);
-	PaintRoute(AllottedGeometry, OutDrawElements, LayerId + 10);
-	PaintOrientation(AllottedGeometry, OutDrawElements, LayerId + 14);
-	return LayerId + 16;
+	PaintSweeps(AllottedGeometry, OutDrawElements, LayerId + 7);
+	PaintMarkers(AllottedGeometry, OutDrawElements, LayerId + 8);
+	PaintRoute(AllottedGeometry, OutDrawElements, LayerId + 13);
+	PaintOrientation(AllottedGeometry, OutDrawElements, LayerId + 17);
+	return LayerId + 19;
 }
 
 void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const
@@ -182,7 +193,13 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		const FVector2D Middle = At(West + Step / 2.0, North + Step / 2.0);
 		const bool bCharted = State->Charted.IsCharted(Tile);
 		const FSlateBrush* Terrain = FSMapImage::TileBrush(Tile);
-		if (bCharted)
+		// A tile charted while the screen looks shows as it was, under the beam drawing it anew.
+		const std::optional<Domain::ChartReveal> Reveal = bCharted ? State->RevealOf(Tile) : std::nullopt;
+		if (Reveal)
+		{
+			PaintReveal(Geometry, Out, Layer + 3, Tile, *Reveal, Tint * Shade);
+		}
+		if (bCharted && !Reveal)
 		{
 			TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, Terrain ? Terrain : FSUiStyle::Fill(),
 			          Terrain ? Tint * Shade : FSUiStyle::Panel);
@@ -210,15 +227,15 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 				Line(Out, Layer + 2, Geometry, At(West, North + Along), At(West + Step, North + Along), Fine);
 			}
 		}
-		Label(Out, Layer + 3, Geometry, At(West, North) + FVector2D(4.0, 3.0), FSResourceInfo::TileName(Tile),
-		      bCharted ? FSUiStyle::Selection : FSUiStyle::Dim);
+		Label(Out, Layer + 5, Geometry, At(West, North) + FVector2D(4.0, 3.0), FSResourceInfo::TileName(Tile),
+		      bCharted && (!Reveal || Reveal->Scanned() >= 1.0) ? FSUiStyle::Selection : FSUiStyle::Dim);
 	}
 	// The grid between tiles.
 	for (int32 Rule = 0; Rule <= Domain::GridSize; ++Rule)
 	{
 		const double Along = Rule * Step;
-		Line(Out, Layer + 3, Geometry, At(Along, 0.0), At(Along, 1.0), FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
-		Line(Out, Layer + 3, Geometry, At(0.0, Along), At(1.0, Along), FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
+		Line(Out, Layer + 5, Geometry, At(Along, 0.0), At(Along, 1.0), FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
+		Line(Out, Layer + 5, Geometry, At(0.0, Along), At(1.0, Along), FSUiStyle::Faint * FLinearColor(1.f, 1.f, 1.f, 2.f));
 	}
 	if (State->SelectedTile)
 	{
@@ -227,8 +244,86 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		const double North = Tile.Row() * Step;
 		TArray<FVector2f> Outline{FVector2f(At(West, North)), FVector2f(At(West + Step, North)), FVector2f(At(West + Step, North + Step)),
 		                          FVector2f(At(West, North + Step)), FVector2f(At(West, North))};
-		FSlateDrawElement::MakeLines(Out, Layer + 3, Geometry.ToPaintGeometry(), Outline, ESlateDrawEffect::None, FSUiStyle::Selection,
+		FSlateDrawElement::MakeLines(Out, Layer + 5, Geometry.ToPaintGeometry(), Outline, ESlateDrawEffect::None, FSUiStyle::Selection,
 		                             true, 2.f);
+	}
+}
+
+void SFSSurveyMap::PaintReveal(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer, Domain::Tile Tile,
+                               const Domain::ChartReveal& Reveal, const FLinearColor& ChartedTint) const
+{
+	const FVector2D Size = Geometry.GetLocalSize();
+	const FFSMapView& View = State->View;
+	const double Step = 1.0 / Domain::GridSize;
+	const double Side = Step * View.Side(Size);
+	const double West = Tile.Column() * Step;
+	const double North = Tile.Row() * Step;
+	auto At = [&](double MapX, double MapY) { return View.ToLocal(FVector2D(MapX, MapY), Size); };
+	// Across the tile, this share of the way down it.
+	auto Row = [&](double Down, const FLinearColor& Color, float Thickness)
+	{
+		Line(Out, Layer + 1, Geometry, At(West, North + Step * Down), At(West + Step, North + Step * Down), Color, Thickness);
+	};
+	const double Scanned = Reveal.Scanned();
+	const bool bBeamRunning = Scanned > 0.0 && Scanned < 1.0;
+
+	// The charted map, as far down as the beam has drawn it.
+	if (Scanned > 0.0)
+	{
+		const FSlateBrush* Terrain = FSMapImage::TileBrush(Tile);
+		FSlateBrush Drawn = Terrain ? *Terrain : *FSUiStyle::Fill();
+		if (Terrain)
+		{
+			const FBox2f Whole = Terrain->GetUVRegion();
+			Drawn.SetUVRegion(FBox2f(Whole.Min, FVector2f(Whole.Max.X, Whole.Min.Y + (Whole.Max.Y - Whole.Min.Y) * static_cast<float>(Scanned))));
+		}
+		TurnedBox(Out, Layer, Geometry, At(West + Step / 2.0, North + Step * Scanned / 2.0), FVector2D(Side, Side * Scanned),
+		          -View.Heading, &Drawn, Terrain ? ChartedTint : FSUiStyle::Panel);
+		// Its raster lines, which fade as the picture settles.
+		const float Raster = RevealRasterOpacity * static_cast<float>(bBeamRunning ? 1.0 : Reveal.Glow());
+		for (int32 Each = 0; Each < RevealRasterLines && Raster > 0.f; ++Each)
+		{
+			const double Down = (Each + 0.5) / RevealRasterLines;
+			if (Down < Scanned)
+			{
+				Row(Down, FSUiStyle::Screen.CopyWithNewOpacity(Raster), 1.f);
+			}
+		}
+	}
+	// As the tube warms, the dark tile flashes with the outline.
+	if (Scanned <= 0.0 && Reveal.Outline() > 0.0)
+	{
+		TurnedBox(Out, Layer, Geometry, At(West + Step / 2.0, North + Step / 2.0), FVector2D(Side, Side), -View.Heading,
+		          FSUiStyle::Fill(), FSUiStyle::Phosphor.CopyWithNewOpacity(RevealWarmFlash));
+	}
+	// The beam, and the trail of phosphor it has just lit, fading up the tile.
+	if (bBeamRunning)
+	{
+		for (int32 Trail = RevealTrailLines; Trail >= 1; --Trail)
+		{
+			const double Down = Scanned - RevealTrailShare * Trail / RevealTrailLines;
+			if (Down > 0.0)
+			{
+				const float Fade = 1.f - static_cast<float>(Trail) / (RevealTrailLines + 1);
+				Row(Down, FSUiStyle::Phosphor.CopyWithNewOpacity(0.32f * Fade * Fade), 3.f);
+			}
+		}
+		Row(Scanned, FSUiStyle::Phosphor.CopyWithNewOpacity(0.35f), 7.f);
+		Row(Scanned, FSUiStyle::Selection, 2.f);
+	}
+	// The fresh picture glows, then settles.
+	if (const float Glow = static_cast<float>(Reveal.Glow()); Glow > 0.f)
+	{
+		TurnedBox(Out, Layer + 1, Geometry, At(West + Step / 2.0, North + Step / 2.0), FVector2D(Side, Side), -View.Heading,
+		          FSUiStyle::Fill(), FSUiStyle::Phosphor.CopyWithNewOpacity(RevealGlowOpacity * Glow));
+	}
+	// The outline: flickering, then lit while the beam draws, fading with the glow.
+	if (const float Outline = static_cast<float>(Reveal.Outline()); Outline > 0.f)
+	{
+		TArray<FVector2f> Edge{FVector2f(At(West, North)), FVector2f(At(West + Step, North)), FVector2f(At(West + Step, North + Step)),
+		                       FVector2f(At(West, North + Step)), FVector2f(At(West, North))};
+		FSlateDrawElement::MakeLines(Out, Layer + 1, Geometry.ToPaintGeometry(), Edge, ESlateDrawEffect::None,
+		                             FSUiStyle::Phosphor.CopyWithNewOpacity(Outline), true, 2.f);
 	}
 }
 
@@ -270,8 +365,31 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 			continue;
 		}
 		const Domain::Node& Node = State->Nodes[Index];
-		const float Brightness = static_cast<float>(State->Visibility[Index].Brightness);
-		const FVector2D At = State->View.ToLocal(State->MapPointOf(Node.Location), Size) - MarkerBox / 2.0;
+		float Brightness = static_cast<float>(State->Visibility[Index].Brightness);
+		const FVector2D MapPoint = State->MapPointOf(Node.Location);
+		const FVector2D At = State->View.ToLocal(MapPoint, Size) - MarkerBox / 2.0;
+		// On a tile being charted, a node its charting shows waits for the beam, and pings as it passes.
+		std::optional<double> SincePing;
+		if (State->Visibility[Index].Reason == Domain::MarkerReason::Charted)
+		{
+			const std::optional<Domain::Tile> Tile = State->Grid->TileAt(Node.Location);
+			if (const std::optional<Domain::ChartReveal> Reveal = Tile ? State->RevealOf(*Tile) : std::nullopt)
+			{
+				const double Step = 1.0 / Domain::GridSize;
+				SincePing = Reveal->SinceBeamPassed((MapPoint.Y - Tile->Row() * Step) / Step);
+				if (!SincePing)
+				{
+					// Until the beam reaches it, as it showed before the charting: seen, a blip, or not at all.
+					const Domain::MarkerVisibility Before = Domain::VisibilityOf(Node, *State->Grid, Domain::ChartedTiles(),
+					                                                             State->Scannable, State->Sweeps, State->NowSeconds);
+					if (!Before.IsVisible())
+					{
+						continue;
+					}
+					Brightness = static_cast<float>(Before.Brightness);
+				}
+			}
+		}
 		const bool bRound = Node.Kind != Domain::NodeKind::ResourceWell;
 		const bool bFind = Domain::IsFind(Node.Kind);
 		// A claimed node (a looted crash site) is muted, and carries a check.
@@ -297,6 +415,13 @@ void SFSSurveyMap::PaintMarkers(const FGeometry& Geometry, FSlateWindowElementLi
 		{
 			const FVector2D IconBox = MarkerBox * (bFind ? 0.6 : 0.7);
 			Box(Out, Layer + 2, Geometry, At + (MarkerBox - IconBox) / 2.0, IconBox, Icon, FLinearColor(1.f, 1.f, 1.f, Opacity));
+		}
+		if (SincePing && *SincePing < PingSeconds)
+		{
+			const float Age = static_cast<float>(*SincePing / PingSeconds);
+			const FVector2D Ring = MarkerBox + FVector2D(6.f + PingGrowth * Age, 6.f + PingGrowth * Age);
+			Shape(Out, Layer + 4, Geometry, At + (MarkerBox - Ring) / 2.0, Ring, false, true,
+			      FSUiStyle::Selection.CopyWithNewOpacity((1.f - Age) * (1.f - Age)));
 		}
 		if (Node.Claimed)
 		{

@@ -51,8 +51,9 @@ namespace FSShots
 		bool bSeen = false;
 	};
 
-	// Nodes across the four middle tiles (C3, D3, C4, D4), which are charted, and two off them:
-	// one a player has seen, in the uncovered patch to the west, and one claimed in the north-east.
+	// Nodes across the four middle tiles (C3, D3, C4, D4), which are charted, and some off them:
+	// one a player has seen, in the uncovered patch to the west, one claimed in the north-east, and
+	// two more in B3, the tile the charting shot charts.
 	const FShotNode Nodes[] = {
 		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.38, 0.41}, RP_Pure, false},
 		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.44, 0.36}, RP_Normal, true},
@@ -62,6 +63,8 @@ namespace FSShots
 		{TEXT("/Game/FactoryGame/Resource/RawResources/Coal/Desc_Coal.Desc_Coal_C"), {0.53, 0.62}, RP_Pure, true},
 		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.22, 0.44}, RP_Normal, false, true},
 		{TEXT("/Game/FactoryGame/Resource/RawResources/Stone/Desc_Stone.Desc_Stone_C"), {0.8, 0.22}, RP_Pure, true},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreIron/Desc_OreIron.Desc_OreIron_C"), {0.27, 0.4}, RP_Normal, false},
+		{TEXT("/Game/FactoryGame/Resource/RawResources/OreCopper/Desc_OreCopper.Desc_OreCopper_C"), {0.3, 0.47}, RP_Pure, false},
 	};
 
 	struct FShotFind
@@ -308,6 +311,26 @@ void FFSShotsSpec::Define()
 				FSShots::Shoot(*this, Screen, TEXT("station-find-tooltip"));
 			}
 		}
+	});
+
+	It("station charting a tile", [this]()
+	{
+		const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
+		Furnish(*Screen->MapState());
+		Reveal(*Screen->MapState());
+		Station->mHasPower = true;
+		Screen->Map()->Refresh(1.f);
+		// B3 charted while the screen looks. Shoot draws four frames of 1/30 s, so the beam is a
+		// little under halfway down the tile: past the iron node, short of the copper one.
+		FFSSpecPurse Payer;
+		Payer.CouponCount = 100;
+		TestTrue(TEXT("B3 charted"), Station->Chart(*Domain::Tile::At(1, 2), Payer) == Application::ChartResult::Charted);
+		Screen->Map()->Refresh(0.f);
+		Screen->Map()->Refresh(0.85f);
+		FSShots::Shoot(*this, Screen, TEXT("station-charting"));
+		// The beam done, the fresh picture glowing as it settles.
+		Screen->Map()->Refresh(1.f);
+		FSShots::Shoot(*this, Screen, TEXT("station-charting-glow"));
 	});
 
 	It("payment", [this]()

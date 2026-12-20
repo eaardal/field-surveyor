@@ -38,7 +38,8 @@ namespace FieldSurveyor::Domain
     };
 
     // Which tiles a screen is revealing, by the screen's own clock. A screen shows the tiles charted
-    // when it first looks as they are: they were charted before.
+    // when it first looks as they are: they were charted before. So too several that arrive charted
+    // together: the survey arriving, as a player charts one tile at a time.
     class FS_CORE_API TileReveals
     {
     public:

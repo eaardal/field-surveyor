@@ -1,6 +1,8 @@
 #include "Domain/ChartReveal.h"
 
 #include <algorithm>
+#include <bit>
+#include <cstdint>
 
 namespace FieldSurveyor::Domain
 {
@@ -59,11 +61,10 @@ namespace FieldSurveyor::Domain
 
     void TileReveals::Update(const ChartedTiles& charted, double nowSeconds)
     {
-        if (!Known)
-        {
-            Known = charted;
-            return;
-        }
+        // A player charts one tile at a time. Several new at once are the survey arriving (a
+        // client's screen opened before the server's survey reached it): shown as they are.
+        const std::uint64_t arrived = charted.Mask() & ~(Known ? Known->Mask() : 0);
+        const bool bCharting = Known && std::popcount(arrived) == 1;
         for (int index = 0; index < TileCount; ++index)
         {
             const Tile tile = *Tile::FromIndex(index);
@@ -72,7 +73,7 @@ namespace FieldSurveyor::Domain
             {
                 started.reset();
             }
-            else if (!Known->IsCharted(tile))
+            else if (bCharting && (arrived & (std::uint64_t{1} << index)) != 0)
             {
                 started = nowSeconds;
             }

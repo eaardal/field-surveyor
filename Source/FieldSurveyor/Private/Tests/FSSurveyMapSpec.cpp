@@ -209,6 +209,24 @@ void FFSSurveyMapSpec::Define()
 			}
 		});
 
+		It("draws in a tile charted while it is open, and shows those charted before as they are", [this]()
+		{
+			FFSSpecPurse Payer;
+			Payer.CouponCount = 100;
+			TestTrue(TEXT("A1 charted"), Station->Chart(*Domain::Tile::At(0, 0), Payer) == Application::ChartResult::Charted);
+			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
+			const TSharedPtr<FFSMapState> State = Screen->MapState();
+			Screen->Map()->Refresh(1.f);
+			TestFalse(TEXT("A1, charted before"), State->RevealOf(*Domain::Tile::At(0, 0)).has_value());
+
+			TestTrue(TEXT("B1 charted"), Station->Chart(*Domain::Tile::At(1, 0), Payer) == Application::ChartResult::Charted);
+			Screen->Map()->Refresh(0.5f);
+			const std::optional<Domain::ChartReveal> Reveal = State->RevealOf(*Domain::Tile::At(1, 0));
+			TestTrue(TEXT("B1 drawn in from the start"), Reveal.has_value() && Reveal->Scanned() == 0.0);
+			Screen->Map()->Refresh(static_cast<float>(Domain::ChartReveal::TotalSeconds) + 0.1f);
+			TestFalse(TEXT("then shown as it is"), State->RevealOf(*Domain::Tile::At(1, 0)).has_value());
+		});
+
 		It("lays the game's fog of war over uncharted tiles, clear where the player has been", [this]()
 		{
 			const TSharedRef<SFSSurveyScreen> Screen = SNew(SFSSurveyScreen).Station(Station);
