@@ -37,19 +37,29 @@ namespace
 	// How far its middle is above the mesh's origin: the art's, or the stand-in's (centred).
 	double HeldCentreZ = 0.0;
 
-	// The glass's material slot, which shows the live picture: its colours, and as its emission
-	// mask the same picture, so the lines glow, as strong as FS.TabletScreenGlow says, in a colour
-	// between white and the phosphor's green as FS.TabletScreenGreen says (FFSTabletLiveScreen). The game's material reads the mask from the picture's blue and
-	// multiplies the glow by its Emissive Strenght (5.96), and by day by 0.8 (DayEmisIntenity;
-	// 0.2 at night). So the default 0.15 lights a phosphor line about 0.24 by day. 2.5 glared in
-	// the game (2026-12-08), and 0.5 over the bright map washed the whole glass out to mint (2026-12-09).
+	// The glass's material slot, which shows the live picture.
 	const TCHAR* const ScreenSlot = TEXT("MI_FSTabletScreen");
+	// By default as a display: the engine's material for widgets drawn in the world (UWidgetComponent's),
+	// which the game ships. Unlit, the picture's own colours are its light.
+	const TCHAR* const DisplayMaterial = TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Opaque.Widget3DPassThrough_Opaque");
+	// Or as the art's glass (MI_FSTabletScreen), as before 2026-12-20: the picture lit by the world, and
+	// a glow in one colour. That read as grey-green in the game: the glow is one colour, masked by the
+	// picture's blue, and the game's material reads the picture as its surface too (red metal, dark
+	// glossy, reflecting the sky). Its glow is as strong as FS.TabletScreenGlow says, in a colour
+	// between white and the phosphor's green as FS.TabletScreenGreen says. The game's material
+	// multiplies it by its Emissive Strenght (5.96), and by day by 0.8 (DayEmisIntenity; 0.2 at
+	// night). So the default 0.15 lights a phosphor line about 0.24 by day. 2.5 glared in the game
+	// (2026-12-08), and 0.5 over the bright map washed the whole glass out to mint (2026-12-09).
+	TAutoConsoleVariable<int32> CVarTabletScreenLit(
+		TEXT("FS.TabletScreenLit"), 0,
+		TEXT("How the Survey Tablet's screen shows its picture: 0 as a display, in its own colours; 1 as glass lit by the world, with a glow."),
+		ECVF_Default);
 	const FLinearColor Phosphor(0.15f, 1.f, 0.27f);
 	// As bright as the phosphor's green, without its colour.
 	const FLinearColor WhiteGlow(0.77f, 0.77f, 0.77f);
 	TAutoConsoleVariable<float> CVarTabletScreenGlow(
 		TEXT("FS.TabletScreenGlow"), 0.15f,
-		TEXT("How strongly the Survey Tablet's screen glows in the hand: 0 not at all, 0.15 by default."), ECVF_Default);
+		TEXT("How strongly the Survey Tablet's screen glows in the hand, as lit glass (FS.TabletScreenLit 1): 0 not at all, 0.15 by default."), ECVF_Default);
 	constexpr float ScreenDrawSeconds = 0.1f;
 	constexpr float ArrivalCheckSeconds = 0.25f;
 
@@ -345,23 +355,50 @@ void AFSSurveyTablet::StartScreen()
 	{
 		LiveScreen = MakeShared<FFSTabletLiveScreen>(Controller);
 	}
-	UTextureRenderTarget2D* Picture = LiveScreen->Target();
-	if (!Picture)
+	if (!LiveScreen->Target())
 	{
 		return;
 	}
-	if (!ScreenMaterial)
-	{
-		ScreenMaterial = Held->CreateDynamicMaterialInstance(Slot);
-	}
-	if (!ScreenMaterial)
-	{
-		return;
-	}
-	ScreenMaterial->SetTextureParameterValue(TEXT("Albedo"), Picture);
-	ScreenMaterial->SetTextureParameterValue(TEXT("ReflectionMap"), Picture);
 	DrawScreen();
 	GetWorld()->GetTimerManager().SetTimer(ScreenTimer, this, &AFSSurveyTablet::DrawScreen, ScreenDrawSeconds, true);
+}
+
+void AFSSurveyTablet::DressScreen()
+{
+	UTextureRenderTarget2D* Picture = LiveScreen ? LiveScreen->Target() : nullptr;
+	const int32 Slot = Held->GetMaterialIndex(ScreenSlot);
+	const UStaticMesh* Mesh = Held->GetStaticMesh();
+	if (!Picture || Slot == INDEX_NONE || !Mesh)
+	{
+		return;
+	}
+	// Read each time, so the two can be compared from the console while holding the tablet.
+	const bool bLit = CVarTabletScreenLit.GetValueOnGameThread() != 0;
+	if (ScreenMaterial && bScreenLit == bLit)
+	{
+		return;
+	}
+	UMaterialInterface* Display = bLit ? nullptr : LoadObject<UMaterialInterface>(nullptr, DisplayMaterial);
+	if (Display)
+	{
+		ScreenMaterial = UMaterialInstanceDynamic::Create(Display, this);
+		ScreenMaterial->SetTextureParameterValue(TEXT("SlateUI"), Picture);
+	}
+	else
+	{
+		if (!bLit)
+		{
+			UE_LOG(LogFieldSurveyor, Warning, TEXT("Field Surveyor: no %s, so the tablet's screen is lit glass"), DisplayMaterial);
+		}
+		// Made from the mesh's own glass each time, never from the display's instance.
+		ScreenMaterial = UMaterialInstanceDynamic::Create(Mesh->GetMaterial(Slot), this);
+		ScreenMaterial->SetTextureParameterValue(TEXT("Albedo"), Picture);
+		ScreenMaterial->SetTextureParameterValue(TEXT("ReflectionMap"), Picture);
+	}
+	Held->SetMaterial(Slot, ScreenMaterial);
+	bScreenLit = !Display;
+	UE_LOG(LogFieldSurveyor, Log, TEXT("Field Surveyor: the tablet's screen shows as %s"),
+	       bScreenLit ? TEXT("lit glass") : TEXT("a display"));
 }
 
 void AFSSurveyTablet::DrawScreen()
@@ -370,7 +407,8 @@ void AFSSurveyTablet::DrawScreen()
 	{
 		LiveScreen->Draw(ScreenDrawSeconds, CurrentRoute());
 	}
-	if (ScreenMaterial)
+	DressScreen();
+	if (ScreenMaterial && bScreenLit)
 	{
 		// Read each time, so the glow can be tuned from the console while holding the tablet.
 		const FLinearColor Glow = FMath::Lerp(WhiteGlow, Phosphor, FFSTabletLiveScreen::Green());

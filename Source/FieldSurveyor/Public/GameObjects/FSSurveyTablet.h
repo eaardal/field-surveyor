@@ -86,13 +86,17 @@ protected:
 	TObjectPtr<UStaticMeshComponent> Held;
 
 
-	// The glass's material, showing the live screen's picture.
+	// The glass's material, showing the live screen's picture: as a display, or as lit glass
+	// (bScreenLit), as FS.TabletScreenLit says.
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ScreenMaterial;
+	bool bScreenLit = false;
 
 private:
 	void StartScreen();
 	void DrawScreen();
+	// Gives the glass the material FS.TabletScreenLit asks for, when it has none or another.
+	void DressScreen();
 
 	UFUNCTION(Server, Reliable)
 	void Server_AddWaypoint(const FFSWaypointRecord& Waypoint);
