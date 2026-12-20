@@ -14,7 +14,7 @@ namespace
 	// The game's map image, tinted to the tube's green.
 	const FLinearColor TerrainTint(0.42f, 1.f, 0.62f, 1.f);
 	// Uncovered in the game but not charted: the same map, dimmer.
-	const FLinearColor RevealedTerrainTint(0.17f, 0.4f, 0.25f, 1.f);
+	constexpr float RevealedTerrainShade = 0.4f;
 	constexpr int32 UnchartedLinesPerTile = 4;
 	constexpr float DragThreshold = 4.f; // pixels
 	constexpr int32 ArmTrailLines = 14;
@@ -115,6 +115,7 @@ void SFSSurveyMap::Construct(const FArguments& InArgs)
 	State = InArgs._State;
 	WorldContext = InArgs._WorldContext;
 	TerrainBrightness = FMath::Max(0.f, InArgs._TerrainBrightness);
+	SetTerrainGreen(InArgs._TerrainGreen);
 	OnPlaceWaypoint = InArgs._OnPlaceWaypoint;
 	OnRemoveWaypoint = InArgs._OnRemoveWaypoint;
 	SetClipping(EWidgetClipping::ClipToBounds);
@@ -170,6 +171,8 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 	const double Step = 1.0 / Domain::GridSize;
 	const FVector2D TileSize(Step * View.Side(Size), Step * View.Side(Size));
 	const FLinearColor Shade(TerrainBrightness, TerrainBrightness, TerrainBrightness, 1.f);
+	const FLinearColor Tint = FMath::Lerp(FLinearColor::White, TerrainTint, TerrainGreen);
+	const FLinearColor RevealedShade(RevealedTerrainShade, RevealedTerrainShade, RevealedTerrainShade, 1.f);
 	auto At = [&](double MapX, double MapY) { return View.ToLocal(FVector2D(MapX, MapY), Size); };
 	for (int32 Index = 0; Index < Domain::TileCount; ++Index)
 	{
@@ -182,7 +185,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 		if (bCharted)
 		{
 			TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, Terrain ? Terrain : FSUiStyle::Fill(),
-			          Terrain ? TerrainTint * Shade : FSUiStyle::Panel);
+			          Terrain ? Tint * Shade : FSUiStyle::Panel);
 		}
 		else
 		{
@@ -191,7 +194,7 @@ void SFSSurveyMap::PaintTiles(const FGeometry& Geometry, FSlateWindowElementList
 			const FSlateBrush* Fog = State->RevealedFog(Tile);
 			if (Terrain && Fog)
 			{
-				TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, Terrain, RevealedTerrainTint * Shade);
+				TurnedBox(Out, Layer, Geometry, Middle, TileSize, -View.Heading, Terrain, Tint * RevealedShade * Shade);
 				TurnedBox(Out, Layer + 1, Geometry, Middle, TileSize, -View.Heading, Fog, FLinearColor::White);
 			}
 			else

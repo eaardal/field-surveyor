@@ -25,6 +25,9 @@ public:
 	// How near the holder must come to reach a waypoint: twice the size of its ring on this screen,
 	// so a radius as wide as the ring, measured on the ground at the screen's zoom.
 	static FieldSurveyor::Domain::ArrivalReach ArrivalReach(const FieldSurveyor::Domain::SurveyGrid& Grid);
+	// How green the glass is, as FS.TabletScreenGreen says: 0 the map image in its own colours and a
+	// white glow, 1 both in the station screen's green.
+	static float Green();
 
 	// WorldContext finds the survey and the player: the player controller.
 	explicit FFSTabletLiveScreen(const UObject* WorldContext);

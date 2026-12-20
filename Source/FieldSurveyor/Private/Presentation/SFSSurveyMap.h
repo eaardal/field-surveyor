@@ -21,13 +21,16 @@ public:
 	DECLARE_DELEGATE_OneParam(FOnPlaceWaypoint, const FieldSurveyor::Domain::Waypoint&);
 	DECLARE_DELEGATE_OneParam(FOnRemoveWaypoint, int32);
 
-	SLATE_BEGIN_ARGS(SFSSurveyMap) : _TerrainBrightness(1.f) {}
+	SLATE_BEGIN_ARGS(SFSSurveyMap) : _TerrainBrightness(1.f), _TerrainGreen(1.f) {}
 		SLATE_ARGUMENT(TSharedPtr<FFSMapState>, State)
 		// What finds the survey and the local player: the player controller.
 		SLATE_ARGUMENT(TWeakObjectPtr<const UObject>, WorldContext)
 		// How bright the game's map image shows under the grid and markers: 1 on the station's
 		// screen, less on the tablet's glowing glass (FFSTabletLiveScreen).
 		SLATE_ARGUMENT(float, TerrainBrightness)
+		// How far the game's map image is tinted to the tube's green: 1 on the station's screen, 0
+		// in its own colours.
+		SLATE_ARGUMENT(float, TerrainGreen)
 		// Bound, a click places a waypoint, at the node marker under the cursor or else the spot,
 		// instead of selecting.
 		SLATE_EVENT(FOnPlaceWaypoint, OnPlaceWaypoint)
@@ -36,6 +39,7 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	void SetTerrainGreen(float Green) { TerrainGreen = FMath::Clamp(Green, 0.f, 1.f); }
 
 	// Selects the marker under the local point, else the tile under it.
 	void SelectAt(const FVector2D& Local, const FVector2D& Size);
@@ -78,6 +82,7 @@ private:
 	TSharedPtr<FFSMapState> State;
 	TWeakObjectPtr<const UObject> WorldContext;
 	float TerrainBrightness = 1.f;
+	float TerrainGreen = 1.f;
 	FOnPlaceWaypoint OnPlaceWaypoint;
 	FOnRemoveWaypoint OnRemoveWaypoint;
 
