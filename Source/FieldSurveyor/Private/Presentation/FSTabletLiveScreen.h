@@ -28,6 +28,8 @@ public:
 	// How green the glass is, as FS.TabletScreenGreen says: 0 the map image in its own colours and a
 	// white glow, 1 both in the station screen's green.
 	static float Green();
+	// How bright the glass's picture is, as FS.TabletScreenBrightness says: 1 as drawn, less dimmer.
+	static float Brightness();
 
 	// WorldContext finds the survey and the player: the player controller.
 	explicit FFSTabletLiveScreen(const UObject* WorldContext);

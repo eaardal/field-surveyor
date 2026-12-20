@@ -4,10 +4,12 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Presentation/FSMapState.h"
+#include "Presentation/FSUiStyle.h"
 #include "Presentation/SFSSurveyMap.h"
 #include "Presentation/SFSTabletScope.h"
 #include "Slate/WidgetRenderer.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/Images/SImage.h"
 
 const FIntPoint FFSTabletLiveScreen::Size(512, 512);
 
@@ -33,6 +35,15 @@ namespace
 		TEXT("FS.TabletScreenGreen"), 0.35f,
 		TEXT("How green the Survey Tablet's screen is: 0 the map in its own colours, 1 the station's green; 0.35 by default."),
 		ECVF_Default);
+	// The whole picture, and so the glow it masks: read as too bright in the hand (2026-12-20).
+	TAutoConsoleVariable<float> CVarTabletScreenBrightness(
+		TEXT("FS.TabletScreenBrightness"), 0.8f,
+		TEXT("How bright the Survey Tablet's screen is: 1 as drawn, less dimmer; 0.8 by default."), ECVF_Default);
+}
+
+float FFSTabletLiveScreen::Brightness()
+{
+	return FMath::Clamp(CVarTabletScreenBrightness.GetValueOnGameThread(), 0.f, 1.f);
 }
 
 float FFSTabletLiveScreen::Green()
@@ -55,6 +66,13 @@ FFSTabletLiveScreen::FFSTabletLiveScreen(const UObject* WorldContext)
 		+ SOverlay::Slot()
 		[
 			SAssignNew(Scope, SFSTabletScope).State(State)
+		]
+		// Dims it all evenly, read each draw so it can be tuned from the console.
+		+ SOverlay::Slot()
+		[
+			SNew(SImage)
+			.Image(FSUiStyle::Fill())
+			.ColorAndOpacity_Lambda([]() { return FLinearColor(0.f, 0.f, 0.f, 1.f - Brightness()); })
 		];
 	State->CentreOnPlayer(FFSMapView::HandZoom, true);
 	if (FApp::CanEverRender() && FSlateApplication::IsInitialized())
