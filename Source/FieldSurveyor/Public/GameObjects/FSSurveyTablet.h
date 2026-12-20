@@ -91,6 +91,8 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ScreenMaterial;
 	bool bScreenLit = false;
+	// The camera's exposure last logged, to log again only when it has changed a good deal.
+	float LoggedExposure = 0.f;
 
 private:
 	void StartScreen();

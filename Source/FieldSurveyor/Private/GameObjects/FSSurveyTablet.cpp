@@ -2,6 +2,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "FGCharacterPlayer.h"
@@ -18,6 +19,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Presentation/FSSurveyTabletWidget.h"
 #include "Presentation/FSTabletLiveScreen.h"
+#include "SceneManagement.h"
 #include "TimerManager.h"
 
 namespace
@@ -61,6 +63,41 @@ namespace
 		TEXT("FS.TabletScreenGlow"), 0.15f,
 		TEXT("How strongly the Survey Tablet's screen glows in the hand, as lit glass (FS.TabletScreenLit 1): 0 not at all, 0.15 by default."), ECVF_Default);
 	constexpr float ScreenDrawSeconds = 0.1f;
+
+	// The local player's views, which ULocalPlayer keeps private: named through an explicit
+	// instantiation, which C++ lets name private members. The engine is prebuilt, so an access
+	// transformer can't open it.
+	TArray<FSceneViewStateReference>& FSTabletViewStatesOf(ULocalPlayer& Player);
+	template <TArray<FSceneViewStateReference> ULocalPlayer::*Member>
+	struct TFSTabletViewStates
+	{
+		friend TArray<FSceneViewStateReference>& FSTabletViewStatesOf(ULocalPlayer& Player) { return Player.*Member; }
+	};
+	template struct TFSTabletViewStates<&ULocalPlayer::ViewStates>;
+
+	// How much the camera brightens what it sees (its eye adaptation), as of its last frame: dark
+	// at night, so it is high, and a glowing screen glares. 1 when there is no telling.
+	float CameraExposure(const AFGCharacterPlayer* Character)
+	{
+		const APlayerController* Controller = Character ? Cast<APlayerController>(Character->GetController()) : nullptr;
+		ULocalPlayer* Player = Controller ? Controller->GetLocalPlayer() : nullptr;
+		if (!Player)
+		{
+			return 1.f;
+		}
+		TArray<FSceneViewStateReference>& States = FSTabletViewStatesOf(*Player);
+		const FSceneViewStateInterface* View = States.Num() > 0 ? States[0].GetReference() : nullptr;
+		if (!View)
+		{
+			return 1.f;
+		}
+		float Exposure = View->GetLastEyeAdaptationExposure();
+		if (!(Exposure > 0.f))
+		{
+			Exposure = View->GetPreExposure();
+		}
+		return Exposure > 0.f ? FMath::Clamp(Exposure, 1e-4f, 1e4f) : 1.f;
+	}
 	constexpr float ArrivalCheckSeconds = 0.25f;
 
 	FieldSurveyor::Domain::Route RouteOf(const TArray<FFSWaypointRecord>& Records)
@@ -408,6 +445,20 @@ void AFSSurveyTablet::DrawScreen()
 		LiveScreen->Draw(ScreenDrawSeconds, CurrentRoute());
 	}
 	DressScreen();
+	if (ScreenMaterial && !bScreenLit)
+	{
+		// Shines as much less as the camera brightens it, so the picture reads as drawn, like the
+		// station's screen, by day and by night. Without, at night it glared cream (2026-12-20).
+		const float Exposure = CameraExposure(GetInstigatorCharacter());
+		const float Shine = 1.f / Exposure;
+		ScreenMaterial->SetVectorParameterValue(TEXT("TintColorAndOpacity"), FLinearColor(Shine, Shine, Shine, 1.f));
+		if (!(LoggedExposure > 0.f) || Exposure > LoggedExposure * 2.f || Exposure < LoggedExposure * 0.5f)
+		{
+			LoggedExposure = Exposure;
+			UE_LOG(LogFieldSurveyor, Log, TEXT("Field Surveyor: the camera's exposure is %.3g, so the tablet's screen shines at %.3g"),
+			       Exposure, Shine);
+		}
+	}
 	if (ScreenMaterial && bScreenLit)
 	{
 		// Read each time, so the glow can be tuned from the console while holding the tablet.

@@ -26,11 +26,11 @@ FieldSurveyor::Domain::ArrivalReach FFSTabletLiveScreen::ArrivalReach(const Fiel
 
 namespace
 {
-	// The game's map image is drawn dark, under a third as bright as on the station's screen: the
-	// grid, markers and labels read over it. As bright as there, on the lit glass, the whole glass
-	// glowed mint and hid them (2026-12-09). A fifth as bright, the map read grey on that glass; on
-	// the display (AFSSurveyTablet) it shows in its own colours (2026-12-20).
-	constexpr float HandTerrainBrightness = 0.3f;
+	// The game's map image is drawn a little darker than on the station's screen, which is as legible
+	// as wanted: less green (FS.TabletScreenGreen), so lighter. On the lit glass it was drawn a fifth
+	// as bright: as bright as on the station, the whole glass glowed mint (2026-12-09). On the
+	// display (AFSSurveyTablet) the picture shows as drawn (2026-12-20).
+	constexpr float HandTerrainBrightness = 0.6f;
 	// The station's green over the whole glass, map and glow, read as a green cast (2026-12-20).
 	TAutoConsoleVariable<float> CVarTabletScreenGreen(
 		TEXT("FS.TabletScreenGreen"), 0.35f,
