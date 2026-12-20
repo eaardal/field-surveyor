@@ -241,5 +241,5 @@ script. Without it a build fails at once with `ConflictingInstance`.
 
 ## Working with the user
 
-- Commit each green step without asking; ask before pushing.
+- Commit each green step without asking, and push it to `origin` (GitHub) without asking.
 - Licence prompts, logins and account linking are the user's to do.
